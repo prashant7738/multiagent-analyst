@@ -16,12 +16,10 @@ services:
         generateValue: true
       # Secrets — fill these in via the Render dashboard after the first
       # deploy (never committed to the repo). See DEPLOYMENT.md.
-      - key: GROQ_API_KEY
+      - key: OPENAI_API_KEY
         sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: HF_TOKEN
-        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-6-luna
       # Tighten this to your exact Vercel URL once the frontend is deployed
       # (e.g. "https://your-app.vercel.app") — see DEPLOYMENT.md.
       - key: API_CORS_ORIGINS

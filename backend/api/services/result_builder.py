@@ -126,7 +126,7 @@ def build_result(job_id: str, state: dict[str, Any], filename: str | None) -> di
         "quality_score": data_quality.get("overall_quality_score"),
         "cleaned_shape": cleaned_shape,
         "column_count_tagged": len(schema_blueprint) if hasattr(schema_blueprint, "__len__") else None,
-        # "llm" (Groq/Gemini classified each column) or "fallback" (both providers failed
+        # "llm" (OpenAI classified each column) or "fallback" (the LLM call failed
         # this run, so metadata-only heuristics were used instead) — see agent_2.py.
         "semantic_tagging_source": schema_metadata.get("tagging_source"),
         "semantic_tagging_error": schema_metadata.get("tagging_error"),

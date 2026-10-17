@@ -4,7 +4,7 @@ import { apiUrl, testLlmConnections, fetchApiKeysStatus } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
 
 /**
- * LLM connectivity status (Groq for tagging, Gemini fallback, HF for embeddings)
+ * LLM connectivity status (OpenAI for tagging, narrative, chat and embeddings)
  * plus the RAG database (Postgres+pgvector) that dataset-chat depends on.
  *
  * The coloured dots come from the passive /api/health poll, which always
@@ -15,7 +15,7 @@ import { useAuth } from "@/contexts/AuthContext";
  */
 export default function LLMHealthIndicator() {
   const { user } = useAuth();
-  const [llmStatus, setLlmStatus] = useState({ groq: "unknown", gemini: "unknown", huggingface: "unknown" });
+  const [llmStatus, setLlmStatus] = useState({ openai: "unknown" });
   const [ragStatus, setRagStatus] = useState({ database: "unknown" });
   const [isTesting, setIsTesting] = useState(false);
   const [showTooltip, setShowTooltip] = useState(false);
@@ -28,7 +28,7 @@ export default function LLMHealthIndicator() {
       const response = await fetch(apiUrl("/api/health"));
       if (response.ok) {
         const data = await response.json();
-        setLlmStatus(data.llm || { groq: "unknown", gemini: "unknown", huggingface: "unknown" });
+        setLlmStatus(data.llm || { openai: "unknown" });
         setRagStatus(data.rag || { database: "unknown" });
       }
     } catch (error) {
@@ -69,9 +69,7 @@ export default function LLMHealthIndicator() {
       .then((data) => {
         if (cancelled) return;
         setSavedProviders({
-          groq: !!data?.groq?.configured,
-          gemini: !!data?.gemini?.configured,
-          huggingface: !!data?.hf_token?.configured,
+          openai: !!data?.openai?.configured,
         });
       })
       .catch(() => !cancelled && setSavedProviders({}));
@@ -128,15 +126,13 @@ export default function LLMHealthIndicator() {
       auth_failed: "Auth failed",
       extension_missing: "pgvector extension missing",
       quota_exceeded: "Quota exceeded",
-      model_unavailable: "Model decommissioned",
+      model_unavailable: "Model unavailable",
       unknown: "Unknown",
     };
     return labels[status] || status;
   };
 
-  const groqStatus = llmStatus.groq || "unknown";
-  const geminiStatus = llmStatus.gemini || "unknown";
-  const hfStatus = llmStatus.huggingface || "unknown";
+  const openaiStatus = llmStatus.openai || "unknown";
   const dbStatus = ragStatus.database || "unknown";
 
   const ProviderRow = ({ statusKey, status, label }) => (
@@ -163,9 +159,7 @@ export default function LLMHealthIndicator() {
       >
         <span className="text-ink-secondary">LLM Status</span>
         <div className="flex gap-1">
-          <div className={`h-2 w-2 rounded-full ${getStatusColor(groqStatus)}`} title={`Groq: ${getStatusLabel(groqStatus)}`} />
-          <div className={`h-2 w-2 rounded-full ${getStatusColor(geminiStatus)}`} title={`Gemini: ${getStatusLabel(geminiStatus)}`} />
-          <div className={`h-2 w-2 rounded-full ${getStatusColor(hfStatus)}`} title={`Hugging Face: ${getStatusLabel(hfStatus)}`} />
+          <div className={`h-2 w-2 rounded-full ${getStatusColor(openaiStatus)}`} title={`OpenAI: ${getStatusLabel(openaiStatus)}`} />
           <div className={`h-2 w-2 rounded-full ${getStatusColor(dbStatus)}`} title={`RAG Database: ${getStatusLabel(dbStatus)}`} />
         </div>
       </button>
@@ -180,9 +174,7 @@ export default function LLMHealthIndicator() {
               </button>
             </div>
 
-            <ProviderRow statusKey="groq" status={groqStatus} label="Semantic Tagging (Groq)" />
-            <ProviderRow statusKey="gemini" status={geminiStatus} label="Narrative (Gemini)" />
-            <ProviderRow statusKey="huggingface" status={hfStatus} label="RAG Embeddings (Hugging Face)" />
+            <ProviderRow statusKey="openai" status={openaiStatus} label="Analysis, Chat & Embeddings (OpenAI)" />
 
             <div className="flex items-center gap-2 border-t border-line pt-3">
               {getStatusIcon(dbStatus)}
@@ -214,22 +206,22 @@ export default function LLMHealthIndicator() {
               {isTesting ? "Testing..." : "Test Connections"}
             </button>
 
-            {(groqStatus === "not_configured" || geminiStatus === "not_configured" || hfStatus === "not_configured") && (
+            {openaiStatus === "not_configured" && (
               <div className="rounded bg-orange-50 p-2 text-orange-800">
-                ⚠️ Configure missing API keys in .env
+                ⚠️ Set OPENAI_API_KEY in backend/.env
               </div>
             )}
-            {(groqStatus === "unreachable" || geminiStatus === "unreachable" || hfStatus === "unreachable") && (
+            {openaiStatus === "unreachable" && (
               <div className="rounded bg-red-50 p-2 text-red-800">
                 ❌ API unreachable. Check network and credentials.
               </div>
             )}
-            {(groqStatus === "model_unavailable" || geminiStatus === "model_unavailable") && (
+            {openaiStatus === "model_unavailable" && (
               <div className="rounded bg-red-50 p-2 text-red-800">
-                ❌ Configured model has been retired by the provider. Update the model constant in the backend.
+                ❌ The configured OpenAI model isn't available to this key. Check OPENAI_MODEL in backend/.env.
               </div>
             )}
-            {(groqStatus === "quota_exceeded" || geminiStatus === "quota_exceeded" || hfStatus === "quota_exceeded") && (
+            {openaiStatus === "quota_exceeded" && (
               <div className="rounded bg-orange-50 p-2 text-orange-800">
                 ⚠️ API quota exhausted. Check plan/billing, or save your own key in Profile → API Keys.
               </div>

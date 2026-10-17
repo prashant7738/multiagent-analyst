@@ -1,5 +1,5 @@
 # API layer dependencies (in addition to the existing pipeline requirements).
-# The pipeline itself already depends on: groq, google-genai, langchain-core,
+# The pipeline itself already depends on: openai, langchain-core,
 # langgraph, pandas, numpy, scipy, matplotlib, jinja2, weasyprint,
 # scikit-learn, python-dotenv (see pyproject.toml).
 

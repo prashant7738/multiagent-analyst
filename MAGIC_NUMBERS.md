@@ -27,15 +27,14 @@ This file exists because "where did that number come from?" is one of the most c
 
 | Constant | Value | Why |
 |---|---|---|
-| `GROQ_MODEL` | `qwen/qwen3.6-27b` | Selected for Groq's LPU-driven low-latency inference (see report Ch.4) — fast enough for a per-column tagging call to stay off the pipeline's critical-path budget. |
-| `GROQ_REASONING_EFFORT` | `"none"` | Verified: with reasoning enabled the model emits a `<think>...</think>` block that either breaks strict JSON parsing or burns the token budget for nothing — every call site here needs pure JSON. |
+| `OPENAI_MODEL` ([llm_client.py](backend/agents/llm_client.py)) | `gpt-6-luna` | Single model for every LLM call (tagging, narrative, chat); overridable via the `OPENAI_MODEL` env var. |
+| `OPENAI_REASONING_EFFORT` | `"low"` | Every call site needs strict JSON, so extended reasoning is wasted latency/cost; dropped automatically if the model rejects the parameter. |
 | `temperature` | `0.1` | Near-zero temperature makes the softmax output sharply peaked (near-deterministic token choice) — required because the response must be strictly parseable JSON, not creative prose. |
-| `GROQ_MAX_TRANSIENT_RETRIES` | `2` | A single transient blip (e.g. several jobs hitting Groq's rate limit simultaneously) shouldn't permanently downgrade a job's tagging to heuristics-only; 2 retries balances resilience against latency. |
-| `GROQ_RETRY_BACKOFF_SECONDS` | `3` | Short enough not to blow up total pipeline latency, long enough to ride out a brief rate-limit window. |
-| `GEMINI_MODEL` + fallbacks | `gemini-flash-latest` → `gemini-3.6-flash` → `gemini-3.5-flash` | Older `gemini-2.5-flash/-lite`, `gemini-2.0-flash` return 404 "no longer available to new users" — list kept to only currently-live model IDs; failover skips any that still 404. |
-| `LLM_BATCH_SIZE` | `10` columns per call | Keeps each batch's response small enough to avoid truncation on wide schemas. |
-| `LLM_SINGLE_CALL_THRESHOLD` | `15` columns | Below this, one call for the whole schema is cheaper/simpler than batching overhead; above it, batch. |
-| `LLM_MAX_TOKENS` | `2000` | Enough headroom for a full JSON blueprint of a batch of columns without over-provisioning cost. |
+| `OPENAI_MAX_RETRIES` | `3` | The OpenAI SDK retries 429/5xx/connection errors with exponential backoff, so a transient blip doesn't downgrade a job to heuristics. |
+| `LLM_MAX_CONCURRENT_BATCHES` | `4` | Column batches run concurrently; bounded to stay well inside rate limits while cutting wall-clock time on wide schemas. |
+| `LLM_BATCH_SIZE` | `12` columns per call | Keeps each batch's response small enough to avoid truncation on wide schemas. |
+| `LLM_SINGLE_CALL_THRESHOLD` | `20` columns | Below this, one call for the whole schema is cheaper/simpler than batching overhead; above it, batch. |
+| `LLM_MAX_TOKENS` | `4000` | Covers a full JSON blueprint of a batch plus any reasoning tokens the model spends first. |
 | `MISSINGNESS_ANALYSIS_THRESHOLD_PCT` | `20.0%` | Columns missing more than this are excluded from downstream analysis (`analysis_allowed=False`) — beyond ~1/5 missing, statistics on that column are considered unreliable enough to flag rather than silently compute. |
 | Confidence score base | `50.0` (out of 100) | Neutral starting point before evidence is added/subtracted — see `_calculate_semantic_confidence`. |
 | Confidence: name-match bonus | `+20.0` | Column name contains the tag's expected keyword (e.g. "revenue" for `currency`). |

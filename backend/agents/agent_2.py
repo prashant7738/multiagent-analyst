@@ -14,38 +14,22 @@ import pandas as pd
 import json
 import numpy as np
 
-from groq import (
-    APIConnectionError as GroqAPIConnectionError,
-    APITimeoutError as GroqAPITimeoutError,
-    Groq,
-    InternalServerError as GroqInternalServerError,
-    RateLimitError as GroqRateLimitError,
-)
+import contextvars
+from concurrent.futures import ThreadPoolExecutor
 
 from agents.key_indicator import (
     drain_capture,
+    extend_capture,
     llm_entry,
-    record as record_key_use,
     start_capture,
     usage_fragment,
 )
-from api.services.request_context import get_api_key_override
-
-client = None
-gemini_client = None
-_gemini_client_cache = {}
-_gemini_rotation_index = 0
-
-
-def _has_explicit_multi_gemini_key_config() -> bool:
-    return bool(
-        os.getenv("GEMINI_API_KEYS")
-        or os.getenv("GEMINI_API_KEY_1")
-        or os.getenv("GEMINI_API_KEY_2")
-        or os.getenv("GEMINI_API_KEY_3")
-        or os.getenv("GEMINI_API_KEY_4")
-        or os.getenv("GEMINI_API_KEY_5")
-    )
+from agents.llm_client import (
+    OPENAI_MODEL,
+    _loads_lenient,
+    chat_json,
+    parse_json_response,
+)
 
 
 class SchemaBlueprint(dict):
@@ -55,276 +39,17 @@ class SchemaBlueprint(dict):
         return sum(1 for key in super().keys() if key != "__metadata__")
 
 
-def _get_groq_client() -> Groq:
-    """Return the active Groq client or raise a controlled error if unavailable.
-
-    A per-job user-supplied key (see ``api.services.request_context``) always
-    wins over the shared/env-configured client — built fresh, never cached
-    into the module-global ``client``, so it can't leak to another user's job.
-    """
-    override = get_api_key_override("groq")
-    if override:
-        return Groq(api_key=override)
-
-    global client
-    if client is not None:
-        return client
-
-    if not os.getenv("GROQ_API_KEY"):
-        raise RuntimeError("GROQ_API_KEY is not set")
-
-    client = Groq()
-    return client
-
-
-def _get_gemini_client():
-    """Return the active Gemini client, importing the SDK only when needed."""
-    global gemini_client
-    if gemini_client is not None and not _has_explicit_multi_gemini_key_config():
-        return gemini_client
-
-    api_key = os.getenv("GEMINI_API_KEY") or os.getenv("Gemini_API_Key") or os.getenv("GOOGLE_API_KEY")
-    if not api_key and not _has_explicit_multi_gemini_key_config():
-        raise RuntimeError("GEMINI_API_KEY is not set")
-
-    if api_key:
-        return _get_gemini_client_for_key(api_key)
-
-    return _get_gemini_client_for_key(_get_configured_gemini_api_keys()[0])
-
-
-def _collect_gemini_key_candidates() -> list[str]:
-    """Collect configured Gemini key strings in priority order, preserving duplicates.
-
-    Supports either a single key (`GEMINI_API_KEY`) or multiple keys via a
-    comma/space/semicolon-separated `GEMINI_API_KEYS`, plus numbered env vars
-    like `GEMINI_API_KEY_1` ... `GEMINI_API_KEY_5`.
-    """
-    env_names = [
-        "GEMINI_API_KEYS",
-        "GEMINI_API_KEY",
-        "Gemini_API_Key",
-        "GOOGLE_API_KEY",
-        "GEMINI_API_KEY_1",
-        "GEMINI_API_KEY_2",
-        "GEMINI_API_KEY_3",
-        "GEMINI_API_KEY_4",
-        "GEMINI_API_KEY_5",
-    ]
-    for env_name in env_names:
-        raw_value = os.getenv(env_name)
-        if not raw_value:
-            continue
-        for candidate in re.split(r"[\s,;]+", raw_value):
-            candidate = candidate.strip()
-            if candidate:
-                yield candidate
-
-
-def _get_configured_gemini_api_keys() -> list[str]:
-    """Return all configured Gemini API keys in priority order, de-duplicated."""
-    keys = []
-    seen = set()
-    for candidate in _collect_gemini_key_candidates():
-        if candidate not in seen:
-            seen.add(candidate)
-            keys.append(candidate)
-    return keys
-
-
-def _mask_gemini_key(api_key: str) -> str:
-    """Return a short stable fingerprint for logging without revealing secrets."""
-    digest = hashlib.sha256(api_key.encode("utf-8")).hexdigest()
-    return digest[:10]
-
-
-def _describe_configured_gemini_keys() -> dict:
-    """Summarize configured Gemini keys without exposing the full values."""
-    raw_keys = list(_collect_gemini_key_candidates())
-    keys = _get_configured_gemini_api_keys()
-    fingerprints = [_mask_gemini_key(key) for key in keys]
-    return {
-        "raw_key_count": len(raw_keys),
-        "configured_key_count": len(keys),
-        "distinct_key_count": len(set(keys)),
-        "fingerprints": fingerprints,
-        "distinct_fingerprints": len(set(fingerprints)),
-        "has_duplicate_sources": len(raw_keys) != len(set(raw_keys)),
-    }
-
-
-def _get_gemini_client_for_key(api_key: str):
-    """Return a cached Gemini client bound to a specific API key."""
-    global gemini_client
-    if gemini_client is not None and not _has_explicit_multi_gemini_key_config():
-        return gemini_client
-
-    cached_client = _gemini_client_cache.get(api_key)
-    if cached_client is not None:
-        return cached_client
-
-    from google import genai
-
-    client_instance = genai.Client(api_key=api_key)
-    _gemini_client_cache[api_key] = client_instance
-    return client_instance
-
-
-def _is_model_unavailable_error(exc: Exception) -> bool:
-    """Detect a retired/renamed model (404) rather than a quota or transient error."""
-    text = str(exc).lower()
-    return any(term in text for term in ("404", "not_found", "no longer available"))
-
-
-def _gemini_model_candidates() -> list[str]:
-    """Models to try in order; falls over to newer aliases if one gets retired."""
-    seen = set()
-    candidates = []
-    for model in (GEMINI_MODEL, *GEMINI_MODEL_FALLBACKS):
-        if model and model not in seen:
-            seen.add(model)
-            candidates.append(model)
-    return candidates
-
-
-def _call_gemini_with_failover(*, contents, system_instruction: str, temperature: float,
-                               max_output_tokens: int, agent_label: str = "Agent 2",
-                               purpose: str = ""):
-    """Call Gemini, trying each configured key and model until one succeeds.
-
-    This keeps multi-key deployments working without asking the caller to know
-    which key is healthy. If no multi-key env vars are set, the legacy cached
-    single-client path still works for tests and existing deployments. If the
-    primary model has been retired (404), the next candidate model is tried
-    for the same keys instead of failing outright.
-
-    Every successful attempt is recorded via agents.key_indicator so API-key
-    usage stays visible per agent (console + frontend result payload).
-    """
-    keys = _get_configured_gemini_api_keys()
-    global _gemini_rotation_index
-
-    start = 0
-    if keys and _has_explicit_multi_gemini_key_config():
-        start = _gemini_rotation_index % len(keys)
-        ordered_keys = keys[start:] + keys[:start]
-        print(f"[{agent_label}] Gemini key diagnostics: {_describe_configured_gemini_keys()}")
-    elif keys:
-        ordered_keys = [None] if gemini_client is not None else [keys[0]]
-    elif gemini_client is not None:
-        ordered_keys = [None]
-    else:
-        ordered_keys = []
-
-    # A per-job user-supplied key (see api.services.request_context) is always
-    # tried first, ahead of the shared/env-configured keys.
-    override = get_api_key_override("gemini")
-    if override:
-        ordered_keys = [override] + [k for k in ordered_keys if k != override]
-
-    if not ordered_keys:
-        raise RuntimeError("GEMINI_API_KEY is not set")
-
-    last_error = None
-    total_attempts = 0
-    attempt_errors: list[str] = []  # "model=X (key=Y): <error>" per failed attempt
-    for model_name in _gemini_model_candidates():
-        for offset, api_key in enumerate(ordered_keys):
-            total_attempts += 1
-            try:
-                client_obj = gemini_client if api_key is None else _get_gemini_client_for_key(api_key)
-                if api_key is not None:
-                    print(f"[{agent_label}] Trying Gemini key fingerprint={_mask_gemini_key(api_key)} model={model_name}")
-                response = client_obj.models.generate_content(
-                    model=model_name,
-                    contents=contents,
-                    config={
-                        "system_instruction": system_instruction,
-                        "temperature": temperature,
-                        "max_output_tokens": max_output_tokens,
-                    },
-                )
-                if keys:
-                    _gemini_rotation_index = (start + offset + 1) % len(keys)
-                effective_key = api_key if api_key is not None else (
-                    os.getenv("GEMINI_API_KEY") or os.getenv("Gemini_API_Key")
-                    or os.getenv("GOOGLE_API_KEY") or ""
-                )
-                record_key_use(
-                    agent_label, "Gemini", key=effective_key,
-                    purpose=purpose or "LLM call", model=model_name,
-                )
-                return response
-            except Exception as exc:  # noqa: BLE001 - try the next key/model
-                last_error = exc
-                key_label = _mask_gemini_key(api_key) if api_key is not None else "env"
-                attempt_errors.append(f"model={model_name} (key={key_label}): {exc}")
-                if _is_model_unavailable_error(exc):
-                    print(f"[{agent_label}] Gemini model '{model_name}' unavailable, trying next model")
-                    break
-
-    # Name every model/key that was tried and why it failed, so a bare
-    # "quota exhausted" is always attributable to a specific model.
-    detail = " | ".join(attempt_errors) if attempt_errors else str(last_error)
-    raise RuntimeError(
-        f"Gemini calls failed across {total_attempts} attempt(s): {detail}"
-    ) from last_error
-
-
-def _call_gemini_json_with_failover(*, contents, system_instruction: str, temperature: float,
-                                    max_output_tokens: int, agent_label: str = "Agent 2",
-                                    purpose: str = "") -> dict:
-    response = _call_gemini_with_failover(
-        contents=contents,
-        system_instruction=system_instruction,
-        temperature=temperature,
-        max_output_tokens=max_output_tokens,
-        agent_label=agent_label,
-        purpose=purpose,
-    )
-    raw_text = (response.text or "").strip()
-    try:
-        return _parse_schema_blueprint_response(raw_text)
-    except json.JSONDecodeError:
-        # Thinking-enabled Gemini models (3.x) spend part of max_output_tokens on
-        # internal reasoning; if that exhausts the budget the JSON body arrives
-        # truncated. Surface finish_reason/length so this is diagnosable at a glance
-        # instead of a bare "No valid JSON block found".
-        finish_reason = None
-        try:
-            finish_reason = response.candidates[0].finish_reason
-        except Exception:
-            pass
-        print(f"[Gemini] JSON parse failed: finish_reason={finish_reason} raw_len={len(raw_text)} preview={raw_text[:200]!r}")
-        raise
-
-GROQ_MODEL = "qwen/qwen3.6-27b"
-# "none" disables the model's <think>...</think> reasoning output — every call site parses
-# a strict JSON response, and reasoning tokens would either break that parse or burn budget
-# for nothing. Verified: reasoning_effort="none" returns clean JSON with no thinking block.
-GROQ_REASONING_EFFORT = "none"
-# Retried once with a short backoff before falling through to Gemini/heuristics - a single
-# transient 429/connection blip (e.g. several analysis jobs starting at once, all hitting
-# Groq's rate limit simultaneously) shouldn't permanently downgrade a job's semantic tagging
-# to metadata-only heuristics when a two-second wait would have succeeded.
-GROQ_TRANSIENT_ERRORS = (GroqRateLimitError, GroqAPIConnectionError, GroqAPITimeoutError, GroqInternalServerError)
-GROQ_MAX_TRANSIENT_RETRIES = 2
-GROQ_RETRY_BACKOFF_SECONDS = 3
-GEMINI_MODEL = "gemini-flash-latest"
-# gemini-2.5-flash/-lite and gemini-2.0-flash return 404 "no longer available to new
-# users" — keep only the current Gemini 3.x stable IDs. Add newer aliases here as
-# Google publishes them; the failover skips any that 404 at call time anyway.
-GEMINI_MODEL_FALLBACKS = ("gemini-3.6-flash", "gemini-3.5-flash")
 MISSINGNESS_ANALYSIS_THRESHOLD_PCT = 20.0
-# Claude 3.5 Sonnet has higher rate limits than older models
-LLM_BATCH_SIZE = 10
-LLM_SINGLE_CALL_THRESHOLD = 15
-# Claude doesn't need reasoning_effort; it's optimized for standard prompting
-LLM_MAX_TOKENS = 2000
+# Columns per LLM request; batches run concurrently so wide schemas stay fast.
+LLM_BATCH_SIZE = 12
+LLM_SINGLE_CALL_THRESHOLD = 20
+LLM_MAX_CONCURRENT_BATCHES = 4
+# Budget includes any reasoning tokens the model spends before the JSON body.
+LLM_MAX_TOKENS = 4000
 
-# On-disk cache so re-running the pipeline on an unchanged CSV skips the Groq/Gemini calls entirely.
+# On-disk cache so re-running the pipeline on an unchanged CSV skips the LLM calls entirely.
 SCHEMA_CACHE_DIR = os.path.join("outputs", ".schema_cache")
-_SCHEMA_CACHE_VERSION = "v1"
+_SCHEMA_CACHE_VERSION = "v2-openai"
 
 _NAME_HINTS = [
     ("identifier", {"id", "identifier", "uuid", "key", "code"}),
@@ -826,7 +551,7 @@ def _schema_cache_key(df: pd.DataFrame, inferred_types: dict, raw_profile: dict)
     """Hash the exact LLM input payload so an unchanged dataset skips the LLM entirely."""
     prompt_payload = _build_llm_prompt(df, inferred_types, raw_profile)
     # \x1f (unit separator) keeps the joined fields unambiguous before hashing.
-    fingerprint = "\x1f".join([_SCHEMA_CACHE_VERSION, GROQ_MODEL, str(LLM_BATCH_SIZE), SEMANTIC_SYSTEM_PROMPT, prompt_payload])
+    fingerprint = "\x1f".join([_SCHEMA_CACHE_VERSION, OPENAI_MODEL, str(LLM_BATCH_SIZE), SEMANTIC_SYSTEM_PROMPT, prompt_payload])
     return hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()
 
 
@@ -853,42 +578,7 @@ def _save_schema_cache(cache_key: str, schema_blueprint: dict) -> None:
         pass
 
 
-_TRAILING_COMMA_RE = re.compile(r",(\s*[}\]])")
-
-
-def _loads_lenient(text: str) -> dict:
-    """json.loads, retrying once with trailing commas stripped (a common LLM slip)."""
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        repaired = _TRAILING_COMMA_RE.sub(r"\1", text)
-        if repaired != text:
-            return json.loads(repaired)
-        raise
-
-
-def _parse_schema_blueprint_response(raw_text: str) -> dict:
-    """Parse a model response that may contain raw JSON or a fenced code block."""
-    if "```" in raw_text:
-        parts = raw_text.split("```")
-        for part in parts:
-            part = part.strip()
-            if part.startswith("json"):
-                part = part[4:].strip()
-            try:
-                return _loads_lenient(part)
-            except Exception:
-                continue
-        raise json.JSONDecodeError("No valid JSON block found", raw_text, 0)
-
-    try:
-        return _loads_lenient(raw_text)
-    except json.JSONDecodeError:
-        start = raw_text.find("{")
-        end = raw_text.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            return _loads_lenient(raw_text[start:end + 1])
-        raise
+_parse_schema_blueprint_response = parse_json_response
 
 
 def _call_llm_for_schema_blueprint_with_retry(
@@ -917,74 +607,42 @@ def _call_llm_for_schema_blueprint(
     raw_profile: dict,
     columns: list[str],
 ) -> dict:
-    """Ask Groq for schema metadata, falling back to Gemini on provider failure."""
+    """Ask the OpenAI model for schema metadata for one batch of columns."""
     user_prompt = _build_llm_prompt(df, inferred_types, raw_profile, columns)
     user_content = f"Produce schema blueprint for these columns:\n{user_prompt}"
+    return chat_json(
+        system_prompt=SEMANTIC_SYSTEM_PROMPT,
+        user_content=user_content,
+        max_tokens=LLM_MAX_TOKENS,
+        temperature=0.1,
+        agent_label="Agent 2",
+        purpose="schema blueprint",
+    )
 
-    groq_error: Exception | None = None
-    for attempt in range(GROQ_MAX_TRANSIENT_RETRIES):
-        try:
-            response = _get_groq_client().chat.completions.create(
-                model=GROQ_MODEL,
-                messages=[
-                    {"role": "system", "content": SEMANTIC_SYSTEM_PROMPT},
-                    {"role": "user", "content": user_content},
-                ],
-                temperature=0.1,
-                max_tokens=LLM_MAX_TOKENS,
-                reasoning_effort=GROQ_REASONING_EFFORT,
-            )
-            record_key_use(
-                "Agent 2", "Groq", key=get_api_key_override("groq") or os.getenv("GROQ_API_KEY"),
-                purpose="schema blueprint", model=GROQ_MODEL,
-            )
-            raw_text = response.choices[0].message.content.strip()
-            return _parse_schema_blueprint_response(raw_text)
-        except GROQ_TRANSIENT_ERRORS as exc:
-            groq_error = exc
-            if attempt < GROQ_MAX_TRANSIENT_RETRIES - 1:
-                print(
-                    f"[Agent 2] Groq transient error ({type(exc).__name__}), "
-                    f"retrying in {GROQ_RETRY_BACKOFF_SECONDS}s: {exc}"
-                )
-                time.sleep(GROQ_RETRY_BACKOFF_SECONDS)
-        except Exception as exc:  # noqa: BLE001 — non-transient (bad request, auth, etc.) - don't retry
-            groq_error = exc
-            break
 
-    if groq_error is not None:
-        print(f"[Agent 2] Groq ({GROQ_MODEL}) unavailable; trying Gemini: {groq_error}")
+def _run_schema_batches(df: pd.DataFrame, inferred_types: dict, raw_profile: dict,
+                        column_batches: list[list[str]]) -> dict:
+    """Run every column batch (concurrently when there is more than one) and merge in order."""
+    if len(column_batches) == 1:
+        return _call_llm_for_schema_blueprint_with_retry(df, inferred_types, raw_profile, column_batches[0])
 
-    try:
-        return _call_gemini_json_with_failover(
-            contents=user_content,
-            system_instruction=SEMANTIC_SYSTEM_PROMPT,
-            temperature=0.1,
-            max_output_tokens=LLM_MAX_TOKENS,
-            agent_label="Agent 2",
-            purpose="schema blueprint (Gemini fallback)",
-        )
-    except json.JSONDecodeError:
-        # preserve the original type so the caller's halving-retry (which only catches
-        # json.JSONDecodeError) can still split the batch and retry on malformed JSON
-        raise
-    except Exception as gemini_error:
-        # If Groq's failure was itself a JSON parse error, a smaller batch (fewer
-        # columns -> shorter, simpler response) may well parse. Re-raise as
-        # JSONDecodeError so _call_llm_for_schema_blueprint_with_retry halves and
-        # retries instead of dropping the whole dataset to heuristics. Only a
-        # non-JSON Groq failure (auth, quota, bad request) — which splitting can't
-        # fix — becomes a hard RuntimeError.
-        if isinstance(groq_error, json.JSONDecodeError):
-            raise json.JSONDecodeError(
-                f"Groq ({GROQ_MODEL}) returned unparseable JSON and the Gemini fallback also failed "
-                f"(Groq: {groq_error}; Gemini: {gemini_error})",
-                getattr(groq_error, "doc", "") or "",
-                getattr(groq_error, "pos", 0) or 0,
-            ) from gemini_error
-        raise RuntimeError(
-            f"Groq ({GROQ_MODEL}) and Gemini calls failed (Groq: {groq_error}; Gemini: {gemini_error})"
-        ) from gemini_error
+    def _worker(batch_columns: list[str]):
+        # Worker threads get their own usage buffer; hand it back so the caller's
+        # per-agent key-usage report still includes these calls.
+        start_capture()
+        blueprint = _call_llm_for_schema_blueprint_with_retry(df, inferred_types, raw_profile, batch_columns)
+        return blueprint, drain_capture("Agent 2")
+
+    with ThreadPoolExecutor(max_workers=min(LLM_MAX_CONCURRENT_BATCHES, len(column_batches))) as pool:
+        # copy_context() carries the per-job API-key override into each worker thread.
+        futures = [pool.submit(contextvars.copy_context().run, _worker, batch) for batch in column_batches]
+        results = [future.result() for future in futures]
+
+    merged: dict = {}
+    for blueprint, usage in results:
+        _merge_schema_blueprints(merged, blueprint)
+        extend_capture(usage)
+    return merged
 
 
 def _merge_schema_blueprints(base_blueprint: dict, incoming_blueprint: dict) -> dict:
@@ -1628,10 +1286,7 @@ def agent2_semantic_tagger(state: dict) -> dict:
             print("[Agent 2] Reusing cached LLM schema blueprint for this exact dataset (no API calls needed)")
         else:
             column_batches = [columns] if len(columns) <= LLM_SINGLE_CALL_THRESHOLD else _split_columns_into_batches(columns, LLM_BATCH_SIZE)
-            schema_blueprint = {}
-            for batch_columns in column_batches:
-                batch_blueprint = _call_llm_for_schema_blueprint_with_retry(df, inferred_types, raw_profile, batch_columns)
-                _merge_schema_blueprints(schema_blueprint, batch_blueprint)
+            schema_blueprint = _run_schema_batches(df, inferred_types, raw_profile, column_batches)
             _save_schema_cache(cache_key, schema_blueprint)
 
         # Reached only when the cache hit (a prior LLM call) or the LLM call above
@@ -1672,7 +1327,7 @@ def agent2_semantic_tagger(state: dict) -> dict:
             excluded_summary = ", ".join(f"{col} ({rate:.2f}%)" for col, rate in excluded)
             print(f"[Agent 2] Excluded from analysis (> {MISSINGNESS_ANALYSIS_THRESHOLD_PCT:.0f}% missing): {excluded_summary}")
     except Exception as e:
-        print(f"[Agent 2] Groq call failed; using metadata heuristics instead: {e}")
+        print(f"[Agent 2] LLM call failed; using metadata heuristics instead: {e}")
         schema_blueprint = _fallback_blueprint(df, inferred_types)
         schema_blueprint, excluded = _apply_missingness_policy(df, raw_profile, schema_blueprint, inferred_types)
         data_quality_signals = _assess_data_quality_signals(df, raw_profile)

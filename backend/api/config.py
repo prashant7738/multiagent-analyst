@@ -47,7 +47,7 @@ try:
 except OSError:
     pass
 
-# Load environment variables from backend/.env (GROQ_API_KEY, GEMINI_API_KEY…).
+# Load environment variables from backend/.env (OPENAI_API_KEY…).
 load_dotenv(BACKEND_DIR / ".env")
 load_dotenv()  # also honor a repo-root .env if present
 
@@ -106,13 +106,14 @@ class Settings:
         self.postgres_user_settings_table: str = os.getenv("POSTGRES_USER_SETTINGS_TABLE", "user_api_keys")
 
         # RAG dataset-chat: pgvector-backed row + fact embeddings (requires database_url).
-        # Embeddings are computed via the Hugging Face Inference API (HF_TOKEN required).
+        # Embeddings are computed via the OpenAI embeddings API (OPENAI_API_KEY required).
         self.rag_embeddings_table: str = os.getenv("RAG_EMBEDDINGS_TABLE", "dataset_embeddings")
-        self.rag_embedding_model: str = os.getenv("RAG_EMBEDDING_MODEL", "BAAI/bge-base-en-v1.5")
-        self.rag_embedding_dim: int = _get_int("RAG_EMBEDDING_DIM", 768)
-        self.hf_token: str | None = os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_API_TOKEN")
+        self.rag_embedding_model: str = os.getenv("RAG_EMBEDDING_MODEL", "text-embedding-3-small")
+        self.rag_embedding_dim: int = _get_int("RAG_EMBEDDING_DIM", 1536)
+        self.openai_api_key: str | None = os.getenv("OPENAI_API_KEY") or None
+        self.openai_model: str = os.getenv("OPENAI_MODEL", "gpt-6-luna")
         self.rag_max_rows: int = _get_int("RAG_MAX_ROWS", 20000)
-        self.rag_embed_batch_size: int = _get_int("RAG_EMBED_BATCH_SIZE", 50)
+        self.rag_embed_batch_size: int = _get_int("RAG_EMBED_BATCH_SIZE", 100)
         self.rag_top_k_rows: int = _get_int("RAG_TOP_K_ROWS", 8)
         self.rag_top_k_facts: int = _get_int("RAG_TOP_K_FACTS", 6)
         # Rows per pandas chunk while reading + reservoir-sampling the upload for

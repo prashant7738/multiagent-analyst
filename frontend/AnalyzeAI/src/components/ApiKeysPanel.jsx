@@ -6,25 +6,11 @@ import { cn } from "@/lib/utils";
 
 const PROVIDERS = [
   {
-    field: "groq_api_key",
-    provider: "groq",
-    label: "Groq API Key",
-    hint: "Used for semantic tagging and report writing. Get one at console.groq.com/keys.",
-    placeholder: "gsk_...",
-  },
-  {
-    field: "gemini_api_key",
-    provider: "gemini",
-    label: "Gemini API Key",
-    hint: "Backup provider — used automatically if Groq is unavailable. Get one at aistudio.google.com/apikey.",
-    placeholder: "AIza...",
-  },
-  {
-    field: "hf_token",
-    provider: "hf_token",
-    label: "Hugging Face Token",
-    hint: "Powers dataset chat (embeddings). Get one at huggingface.co/settings/tokens.",
-    placeholder: "hf_...",
+    field: "openai_api_key",
+    provider: "openai",
+    label: "OpenAI API Key",
+    hint: "Used for semantic tagging, report writing and dataset chat. Get one at platform.openai.com/api-keys.",
+    placeholder: "sk-...",
   },
 ];
 

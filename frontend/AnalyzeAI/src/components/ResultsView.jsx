@@ -169,7 +169,7 @@ export default function ResultsView({ result, jobId }) {
                   ? `AI semantic tagging was unavailable for this run${
                       result.summary?.semantic_tagging_error ? `: ${result.summary.semantic_tagging_error}` : ""
                     } — columns were classified with metadata-only heuristics instead.`
-                  : "Columns were classified by the AI model (Groq or Gemini)."
+                  : "Columns were classified by the AI model (OpenAI)."
               }
             >
               {taggingFellBack ? (

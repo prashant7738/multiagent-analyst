@@ -17,8 +17,6 @@ from __future__ import annotations
 
 import os
 import uuid
-import re
-import time
 from typing import Any, TYPE_CHECKING
 
 import matplotlib
@@ -26,14 +24,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
-from agents.agent_2 import (
-    GEMINI_MODEL,
-    GROQ_MODEL,
-    GROQ_REASONING_EFFORT,
-    _get_groq_client,
-    _call_gemini_json_with_failover,
-    _parse_schema_blueprint_response,
-)
+from agents.llm_client import OPENAI_MODEL, chat_json
 from api.config import get_settings
 from api.services import rag_service
 from api.utils.serialization import chart_url, json_safe
@@ -59,7 +50,6 @@ MAX_LLM_TEXT_CHARS = 280
 # the model ever saw them. Rows get their own, larger budget instead.
 MAX_LLM_ROW_TEXT_CHARS = 600
 MAX_LLM_USER_CONTENT_CHARS = 12000
-GEMINI_COOLDOWN_SECONDS = 60
 ALLOWED_CHART_TYPES = {"bar", "line", "histogram", "box", "scatter"}
 
 # Data-query engine (see "6 - AD-HOC DATA QUERIES" below): a fixed whitelist of pandas
@@ -69,20 +59,6 @@ ALLOWED_QUERY_OPERATIONS = {"count", "sum", "mean", "median", "min", "max", "nun
 ALLOWED_QUERY_FILTER_OPS = {"==", "!=", ">", ">=", "<", "<=", "contains"}
 MAX_QUERY_FILTERS = 5
 MAX_QUERY_GROUP_RESULTS = 20
-
-_GEMINI_RETRY_AT = 0.0
-_GEMINI_DISABLED_BY_QUOTA = False
-
-
-def _disable_gemini_due_to_quota(reason: str) -> None:
-    global _GEMINI_DISABLED_BY_QUOTA, _GEMINI_RETRY_AT
-    _GEMINI_DISABLED_BY_QUOTA = True
-    _GEMINI_RETRY_AT = float("inf")
-    print(f"[Chat] Gemini disabled for this process after quota error: {reason}")
-
-
-def _gemini_is_disabled() -> bool:
-    return _GEMINI_DISABLED_BY_QUOTA
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -157,30 +133,10 @@ def _truncate_text(value: Any, limit: int = MAX_LLM_TEXT_CHARS) -> str | None:
     return text[: max(0, limit - 3)].rstrip() + "..."
 
 
-def _is_quota_error(exc: Exception) -> bool:
-    text = str(exc).lower()
-    return any(term in text for term in ("429", "resource_exhausted", "quota exceeded", "rate limit"))
-
-
-def _quota_retry_delay_seconds(exc: Exception) -> int:
-    text = str(exc)
-    match = re.search(r"retry in\s+(\d+(?:\.\d+)?)s", text, re.IGNORECASE)
-    if match:
-        try:
-            return max(5, int(float(match.group(1))))
-        except ValueError:
-            pass
-    retry_match = re.search(r"retryDelay['\"]?:\s*['\"]?(\d+)s", text, re.IGNORECASE)
-    if retry_match:
-        try:
-            return max(5, int(retry_match.group(1)))
-        except ValueError:
-            pass
-    return GEMINI_COOLDOWN_SECONDS
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 2 — RAG CHAT (Groq to Gemini fallback, same provider chain as Agent 6)
+# 2 — RAG CHAT (OpenAI)
 # ─────────────────────────────────────────────────────────────────────────────
 
 RAG_CHAT_SYSTEM_PROMPT = """You are a data analyst assistant answering questions about one \
@@ -307,69 +263,37 @@ def _build_rag_user_content(retrieved: dict[str, Any], question: str, history: l
     return user_content
 
 
-def _call_groq_then_gemini_json(
+def _call_llm_json(
     *,
     system_prompt: str,
     user_content: str,
-    groq_max_tokens: int = 1024,
-    gemini_max_tokens: int = 512,
+    max_tokens: int = 2048,
     temperature: float = 0.3,
 ) -> dict[str, Any]:
-    """Ask Groq for a JSON response, falling back to Gemini on provider failure.
+    """Ask the OpenAI model for a JSON response.
 
     Shared by the main RAG chat turn and the data-query answer-rephrasing follow-up
-    call below - same provider chain, same quota/cooldown handling, different prompt.
+    call below - same client, different prompt.
     """
-    try:
-        response = _get_groq_client().chat.completions.create(
-            model=GROQ_MODEL,
-            messages=[
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_content},
-            ],
-            temperature=temperature,
-            max_tokens=groq_max_tokens,
-            reasoning_effort=GROQ_REASONING_EFFORT,
-        )
-        raw_text = response.choices[0].message.content.strip()
-        parsed = _parse_schema_blueprint_response(raw_text)
-        parsed["source"] = "groq"
-        return parsed
-    except Exception as groq_error:
-        print(f"[Chat] Groq ({GROQ_MODEL}) unavailable; trying Gemini: {groq_error}")
-
-    global _GEMINI_RETRY_AT
-    if _gemini_is_disabled():
-        raise RuntimeError("Gemini disabled after quota exhaustion; using fallback")
-
-    now = time.monotonic()
-    if now < _GEMINI_RETRY_AT:
-        remaining = int(round(_GEMINI_RETRY_AT - now))
-        raise RuntimeError(f"Gemini temporarily skipped after quota error; retry in {remaining}s")
-
-    try:
-        parsed = _call_gemini_json_with_failover(
-            contents=user_content,
-            system_instruction=system_prompt,
-            temperature=temperature,
-            max_output_tokens=gemini_max_tokens,
-        )
-        parsed["source"] = "gemini"
-        return parsed
-    except Exception as gemini_error:
-        if _is_quota_error(gemini_error):
-            _disable_gemini_due_to_quota(str(gemini_error))
-        raise
+    parsed = chat_json(
+        system_prompt=system_prompt,
+        user_content=user_content,
+        max_tokens=max_tokens,
+        temperature=temperature,
+        agent_label="Chat",
+        purpose="dataset chat",
+    )
+    parsed["source"] = "openai"
+    return parsed
 
 
 def _call_llm_for_rag_chat(retrieved: dict[str, Any], question: str, history: list[dict[str, str]]) -> dict[str, Any]:
-    """Ask Groq for a grounded RAG chat answer, falling back to Gemini on provider failure."""
+    """Ask the OpenAI model for a grounded RAG chat answer."""
     user_content = _build_rag_user_content(retrieved, question, history)
-    return _call_groq_then_gemini_json(
+    return _call_llm_json(
         system_prompt=RAG_CHAT_SYSTEM_PROMPT,
         user_content=user_content,
-        groq_max_tokens=1024,
-        gemini_max_tokens=512,
+        max_tokens=2048,
         temperature=0.3,
     )
 
@@ -813,7 +737,7 @@ def _call_llm_for_query_answer(
     retrieved: dict[str, Any],
     history: list[dict[str, str]],
 ) -> dict[str, Any]:
-    """Ask Groq/Gemini to phrase the final answer now that the exact number is known."""
+    """Ask the OpenAI model to phrase the final answer now that the exact number is known."""
     import json
 
     compact_facts = [
@@ -833,11 +757,10 @@ def _call_llm_for_query_answer(
         f"Other retrieved facts:\n{json.dumps(compact_facts, separators=(',', ':'), default=str)}\n\n"
         f"Conversation so far:\n{json.dumps(compact_history, separators=(',', ':'), default=str)}"
     )
-    return _call_groq_then_gemini_json(
+    return _call_llm_json(
         system_prompt=DATA_QUERY_ANSWER_SYSTEM_PROMPT,
         user_content=user_content,
-        groq_max_tokens=512,
-        gemini_max_tokens=256,
+        max_tokens=1024,
         temperature=0.2,
     )
 

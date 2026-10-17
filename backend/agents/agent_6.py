@@ -6,11 +6,11 @@ statistics, charts, validation) into a single grounded document:
   1. Deterministic fact extraction (no LLM) - pulls concrete numbers out of
      `stats`, `data_quality`, `validation_report`, and `reliability` so the
      narrative step below has nothing to hallucinate from thin air.
-  2. LLM narrative generation (Groq, falling back to Gemini, same provider
-     chain as Agent 2) - asked to write an executive summary, key findings,
+  2. LLM narrative generation (OpenAI, same client as Agent 2) - asked to
+     write an executive summary, key findings,
      risks/caveats, and recommendations using ONLY the extracted facts.
-  3. A deterministic bullet-list fallback narrative if both LLM providers
-     fail, so this agent never hard-fails the pipeline.
+  3. A deterministic bullet-list fallback narrative if the LLM call
+     fails, so this agent never hard-fails the pipeline.
   4. Jinja2 HTML rendering + WeasyPrint PDF conversion. If PDF conversion
      itself fails (e.g. missing system libs), the HTML file is kept as the
      report so a document is still produced.
@@ -27,13 +27,7 @@ from pathlib import Path
 from jinja2 import Environment, FileSystemLoader
 
 from agents.agent_1 import GraphState
-from agents.agent_2 import (
-    GROQ_MODEL,
-    GROQ_REASONING_EFFORT,
-    _call_gemini_json_with_failover,
-    _get_groq_client,
-    _parse_schema_blueprint_response,
-)
+from agents.llm_client import OPENAI_MODEL, chat_json
 from agents.chart_render_static import render_spec_png
 from agents.chart_spec import SECTION_BY_FAMILY
 from agents.echarts_options import option_json as echarts_option_json
@@ -56,14 +50,13 @@ TOP_RANKING_LIMIT = 3
 TOP_REGRESSION_LIMIT = 5
 MIN_TREND_SAMPLE_SIZE = 10       # matches agents.agent_5; trends below this aren't cited as fact
 CLAIM_GROUNDING_TOLERANCE = 1.0  # absolute tolerance (also scaled by 5% of the known value)
-# Gemini 3.x models spend part of this budget on internal "thinking" tokens before
-# emitting the JSON body; 1200 was too tight and routinely truncated the response
-# mid-JSON (silent fallback to the deterministic narrative). Bumped with headroom
-# for the ~20-25 bullet points the narrative prompt asks for plus thinking overhead.
-AGENT6_MAX_OUTPUT_TOKENS = 3000  # enough room for the compact narrative contract
+# Reasoning models spend part of this budget on internal "thinking" tokens before
+# emitting the JSON body; too small a value truncates the response
+# mid-JSON (silent fallback to the deterministic narrative). Headroom covers the
+# ~20-25 bullet points the narrative prompt asks for plus thinking overhead.
+AGENT6_MAX_OUTPUT_TOKENS = 4500  # enough room for the compact narrative contract
 MAX_CHART_CAPTIONS_FROM_LLM = 4
-# Keep the facts payload well below Groq's 8,000 TPM request ceiling after the
-# system prompt and reserved completion tokens are included.
+# Keep the facts payload compact so the narrative stays fast and focused.
 MAX_NARRATIVE_PROMPT_CHARS = 7000
 
 
@@ -868,7 +861,7 @@ def _check_narrative_grounding(insight_facts: dict, narrative: dict, tolerance: 
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 2 — LLM NARRATIVE GENERATION (Groq -> Gemini fallback)
+# 2 — LLM NARRATIVE GENERATION (OpenAI)
 # ─────────────────────────────────────────────────────────────────────────────
 
 INSIGHT_SYSTEM_PROMPT = """You are a senior data analyst writing the narrative section of an \
@@ -947,14 +940,14 @@ _MAX_LIST_ITEMS_FOR_PROMPT = 8
 # dataset that's dozens of columns per example row, and being a dict-of-dicts (not a
 # bare list) it isn't shrunk by the list-length cap below. The narrative never cites
 # individual example rows (only counts/pct), so it's dropped from the LLM prompt copy
-# entirely - this was the actual cause of a 17863-token 413 on Groq even after list
-# truncation, and the same bloat also risks tripping Gemini's output-token budget.
+# entirely - this bloat alone produced a 17863-token request even after list
+# truncation.
 _PROMPT_EXCLUDED_KEYS = {"example_rows"}
 
 
 def _truncate_lists_for_prompt(node, max_items: int = _MAX_LIST_ITEMS_FOR_PROMPT):
     """Recursively cap list lengths so unbounded facts (e.g. per-category monthly
-    trend series) can't blow the narrative prompt past Groq's per-request TPM cap."""
+    trend series) can't blow up the narrative prompt size."""
     if isinstance(node, dict):
         return {
             key: _truncate_lists_for_prompt(value, max_items)
@@ -1099,12 +1092,10 @@ def _build_narrative_prompt_facts(insight_facts: dict) -> dict:
 
 
 def _call_llm_for_narrative(insight_facts: dict) -> dict:
-    """Ask Groq for the narrative, falling back to Gemini on provider failure.
+    """Ask the OpenAI model for the narrative; the caller falls back to a deterministic one on failure.
 
     The prompt facts are truncated to bounded list lengths (see
-    `_truncate_lists_for_prompt`) so this stays under Groq's per-request TPM
-    cap; if Groq still fails (quota, outage, oversized prompt) Gemini is tried
-    next, and the caller falls back to a deterministic narrative if both fail.
+    `_truncate_lists_for_prompt`) to keep the request small and fast.
     """
     prompt_facts = _build_narrative_prompt_facts(insight_facts)
     user_content = (
@@ -1112,41 +1103,19 @@ def _call_llm_for_narrative(insight_facts: dict) -> dict:
         f"{json.dumps(prompt_facts, separators=(',', ':'), default=str)}"
     )
 
-    groq_error: Exception | None = None
     try:
-        response = _get_groq_client().chat.completions.create(
-            model=GROQ_MODEL,
-            messages=[
-                {"role": "system", "content": INSIGHT_SYSTEM_PROMPT},
-                {"role": "user", "content": user_content},
-            ],
-            temperature=0.2,
+        narrative = chat_json(
+            system_prompt=INSIGHT_SYSTEM_PROMPT,
+            user_content=user_content,
             max_tokens=AGENT6_MAX_OUTPUT_TOKENS,
-            reasoning_effort=GROQ_REASONING_EFFORT,
-        )
-        raw_text = response.choices[0].message.content.strip()
-        narrative = _parse_schema_blueprint_response(raw_text)
-        narrative["source"] = "groq"
-        return narrative
-    except Exception as exc:
-        groq_error = exc
-        print(f"[Agent 6] Groq ({GROQ_MODEL}) unavailable; trying Gemini: {exc}")
-
-    try:
-        narrative = _call_gemini_json_with_failover(
-            contents=user_content,
-            system_instruction=INSIGHT_SYSTEM_PROMPT,
             temperature=0.2,
-            max_output_tokens=AGENT6_MAX_OUTPUT_TOKENS,
+            agent_label="Agent 6",
+            purpose="report narrative",
         )
-        narrative["source"] = "gemini"
-        return narrative
-    except Exception as gemini_error:
-        # Keep BOTH provider errors, each naming its model, so the deterministic
-        # fallback that follows records exactly which model hit the wall.
-        raise RuntimeError(
-            f"Report narrative LLM failed — Groq ({GROQ_MODEL}): {groq_error}; {gemini_error}"
-        ) from gemini_error
+    except Exception as exc:
+        raise RuntimeError(f"Report narrative LLM failed — OpenAI ({OPENAI_MODEL}): {exc}") from exc
+    narrative["source"] = "openai"
+    return narrative
 
 
 def _is_material_difference(top_share_pct, comparison_share_pct, threshold_multiplier=1.5, absolute_threshold_pct=5):
@@ -1880,11 +1849,10 @@ def _narrative_provenance(narrative: dict) -> dict:
     grounding = narrative.get("claims_grounding") or {}
     captions = narrative.get("chart_captions") or {}
     engines = {
-        "groq": f"Groq · {GROQ_MODEL}",
-        "gemini": "Google Gemini",
+        "openai": f"OpenAI · {OPENAI_MODEL}",
         "fallback": "deterministic templates (no LLM)",
     }
-    is_llm = source in ("groq", "gemini")
+    is_llm = source == "openai"
     engine = engines.get(source, source)
     return {
         "source": source,
@@ -2167,8 +2135,7 @@ def agent6_insight_report_generator(state: GraphState) -> GraphState:
     if narrative_source == "llm":
         try:
             narrative = _compose_hybrid_narrative(narrative, deterministic, insight_facts)
-            # Preserve the actual provider tag ("groq"/"gemini") set by
-            # _call_llm_for_narrative instead of hardcoding one provider.
+            # Preserve the provider tag ("openai") set by _call_llm_for_narrative.
         except Exception as compose_error:
             print(f"[Agent 6] Hybrid composition failed, using deterministic floor: {compose_error}")
             narrative = deterministic

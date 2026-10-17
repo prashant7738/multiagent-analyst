@@ -1,8 +1,8 @@
-"""Per-user LLM API key storage (Groq / Gemini / Hugging Face), encrypted at rest.
+"""Per-user OpenAI API key storage, encrypted at rest.
 
 Lets a signed-in user supply their own key when the app's shared/default key
 is out of quota, revoked, or otherwise not working — used to override the
-process-wide keys in ``api/config.py`` for that user's own jobs/chat/RAG only.
+process-wide key in ``api/config.py`` for that user's own jobs/chat/RAG only.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from psycopg import sql
 from api.services.crypto import decrypt, encrypt
 from api.services.db_pool import get_pool
 
-_FIELDS = ("groq_api_key", "gemini_api_key", "hf_token")
+_FIELDS = ("openai_api_key",)
 
 
 class PostgresUserSettingsStore:
@@ -42,18 +42,23 @@ class PostgresUserSettingsStore:
                         """
                         CREATE TABLE IF NOT EXISTS {}.{} (
                             user_id TEXT PRIMARY KEY,
-                            groq_api_key TEXT,
-                            gemini_api_key TEXT,
-                            hf_token TEXT,
+                            openai_api_key TEXT,
                             updated_at TIMESTAMPTZ NOT NULL
                         );
                         """
                     ).format(sql.Identifier(self.schema), sql.Identifier(self.table))
                 )
+                # Tables created before the OpenAI migration lack this column (their
+                # legacy groq/gemini/hf columns are simply left unused).
+                cur.execute(
+                    sql.SQL("ALTER TABLE {}.{} ADD COLUMN IF NOT EXISTS openai_api_key TEXT;").format(
+                        sql.Identifier(self.schema), sql.Identifier(self.table)
+                    )
+                )
         self._initialized = True
 
     def get_keys(self, user_id: str) -> dict[str, str | None]:
-        """Return this user's decrypted keys, e.g. {"groq_api_key": "gsk_...", ...}.
+        """Return this user's decrypted keys, e.g. {"openai_api_key": "sk-...", ...}.
 
         A field is None if never set. Internal use only (pipeline/chat/RAG) —
         never return this dict's values directly to the frontend.
@@ -103,12 +108,10 @@ class PostgresUserSettingsStore:
                 cur.execute(
                     sql.SQL(
                         """
-                        INSERT INTO {}.{} (user_id, groq_api_key, gemini_api_key, hf_token, updated_at)
-                        VALUES (%(user_id)s, %(groq_api_key)s, %(gemini_api_key)s, %(hf_token)s, NOW())
+                        INSERT INTO {}.{} (user_id, openai_api_key, updated_at)
+                        VALUES (%(user_id)s, %(openai_api_key)s, NOW())
                         ON CONFLICT (user_id) DO UPDATE SET
-                            groq_api_key = EXCLUDED.groq_api_key,
-                            gemini_api_key = EXCLUDED.gemini_api_key,
-                            hf_token = EXCLUDED.hf_token,
+                            openai_api_key = EXCLUDED.openai_api_key,
                             updated_at = NOW();
                         """
                     ).format(sql.Identifier(self.schema), sql.Identifier(self.table)),

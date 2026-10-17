@@ -246,7 +246,7 @@ export async function clearChatHistory(jobId) {
 
 /**
  * GET /api/settings/api-keys — per-provider configured/masked status for the
- * signed-in user's own Groq/Gemini/HF keys. Never returns the raw key.
+ * signed-in user's own OpenAI key. Never returns the raw key.
  */
 export async function fetchApiKeysStatus() {
   const res = await authedFetch("/api/settings/api-keys");
@@ -266,7 +266,7 @@ export async function saveApiKeys(updates) {
   return parseJsonOrThrow(res);
 }
 
-/** DELETE /api/settings/api-keys/{provider} — clear one key ("groq" | "gemini" | "hf_token"). */
+/** DELETE /api/settings/api-keys/{provider} — clear one key ("openai"). */
 export async function deleteApiKey(provider) {
   const res = await authedFetch(`/api/settings/api-keys/${provider}`, { method: "DELETE" });
   return parseJsonOrThrow(res);

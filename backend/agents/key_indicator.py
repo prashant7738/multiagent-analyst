@@ -20,11 +20,6 @@ import threading
 
 _local = threading.local()
 
-_GEMINI_ENV_NAMES = (
-    "GEMINI_API_KEYS", "GEMINI_API_KEY", "Gemini_API_Key",
-    "GOOGLE_API_KEY",
-) + tuple(f"GEMINI_API_KEY_{i}" for i in range(1, 6))
-
 
 def mask_key(value) -> str:
     """Stable 10-char fingerprint of a secret (never the secret itself)."""
@@ -54,6 +49,16 @@ def record(agent: str, provider: str, key=None, purpose: str = "", model: str = 
         f"[{agent}] API USE: {provider} key=fp:{entry['fingerprint']}"
         f"{suffix}{purpose_sfx}"
     )
+
+
+def extend_capture(records: list[dict]) -> None:
+    """Add already-tagged usage records (e.g. drained from a worker thread) to this thread's buffer."""
+    if not records:
+        return
+    buffer = getattr(_local, "records", None)
+    if buffer is None:
+        buffer = _local.records = []
+    buffer.extend(records)
 
 
 def drain_capture(agent: str) -> list[dict]:
@@ -102,21 +107,8 @@ def llm_entry(records: list[dict], fallback_note: str) -> dict:
 def configured_summary() -> dict:
     """Which providers have keys configured right now (masked)."""
     summary: dict[str, list[str]] = {}
-    if os.getenv("GROQ_API_KEY", "").strip():
-        summary["Groq"] = [mask_key(os.getenv("GROQ_API_KEY"))]
-    gemini_fps: list[str] = []
-    for name in _GEMINI_ENV_NAMES:
-        raw = os.getenv(name, "").strip()
-        for candidate in raw.replace(";", ",").replace(" ", ",").split(","):
-            if candidate:
-                fp = mask_key(candidate)
-                if fp not in gemini_fps:
-                    gemini_fps.append(fp)
-    if gemini_fps:
-        summary["Gemini"] = gemini_fps
-    hf = os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_API_TOKEN")
-    if hf and hf.strip():
-        summary["HuggingFace"] = [mask_key(hf)]
+    if os.getenv("OPENAI_API_KEY", "").strip():
+        summary["OpenAI"] = [mask_key(os.getenv("OPENAI_API_KEY"))]
     return summary
 
 

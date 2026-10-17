@@ -48,7 +48,7 @@ Upload CSV / Excel / JSON / JSONL / Parquet
 
 - LangGraph state-based DAG with conditional routing and shared typed state.
 - Minimal prompts based on metadata and samples to reduce cost and data exposure.
-- Groq and Gemini support with graceful fallback behavior.
+- OpenAI (`gpt-6-luna`) for tagging, narrative and chat, with graceful deterministic fallback behavior.
 - Deterministic narrative fallback when no LLM key is available.
 - Hybrid narrative validation for unsupported claims, unknown chart IDs, and unexplained jargon.
 
@@ -111,7 +111,7 @@ Upload CSV / Excel / JSON / JSONL / Parquet
 
 **Backend:** Python 3.12+, FastAPI, Uvicorn, LangGraph, LangChain Core, Pandas, NumPy, SciPy, scikit-learn, Matplotlib, Jinja2, WeasyPrint
 
-**AI and persistence:** Groq, Google Gemini, Hugging Face integrations, PostgreSQL, `pgvector`, cryptography
+**AI and persistence:** OpenAI (chat models + embeddings), PostgreSQL, `pgvector`, cryptography
 
 **Frontend:** React 19, Vite, Tailwind CSS, Framer Motion, React Router, Lucide icons
 
@@ -177,7 +177,7 @@ The pipeline writes cleaned data, analysis artifacts, charts, audit information,
 
 The backend is environment-driven. Typical local configuration includes:
 
-- LLM credentials for Groq and/or Gemini.
+- An OpenAI API key (`OPENAI_API_KEY` in `backend/.env`; optional `OPENAI_MODEL`, default `gpt-6-luna`).
 - API host, port, reload, and logging settings.
 - Upload directory, maximum upload size, and allowed file extensions.
 - Optional database URL for persistence and user settings.

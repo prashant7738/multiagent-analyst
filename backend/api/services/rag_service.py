@@ -24,31 +24,29 @@ large files, so it must always run in a background thread (see
 
 from __future__ import annotations
 
+import contextvars
 import os
 import threading
-import time
-import re
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from typing import Any, Iterator, TYPE_CHECKING
 
-import numpy as np
 import pandas as pd
 import psycopg
 from psycopg import sql
 from psycopg.types.json import Jsonb
 from pgvector.psycopg import register_vector
 
+from agents.llm_client import embed_batch
 from api.config import get_settings
 from api.services.db_pool import get_pool
-from api.services.request_context import get_api_key_override
 from api.utils.serialization import json_safe
 
 if TYPE_CHECKING:
     from api.services.job_manager import Job, JobManager
 
 _SCHEMA_READY = False
-_MAX_EMBED_RETRIES = 4
-_MAX_BACKOFF_SECONDS = 90
+_DIMENSION_MIGRATED = False
 _ALWAYS_INCLUDE_FACT_TYPES = (
     "dataset_summary",
     "columns_overview",
@@ -83,30 +81,7 @@ _ALWAYS_INCLUDE_PRIORITY = {
     "correlation": 10,
 }
 
-# BAAI/bge-* models are asymmetric: queries need this instruction prefix, documents don't.
-_HF_QUERY_INSTRUCTION = "Represent this sentence for searching relevant passages: "
 
-_hf_client = None
-_hf_client_cache: dict[str, Any] = {}  # per-user-override tokens — never shared with the global singleton
-
-
-def _is_quota_error(exc: Exception) -> bool:
-    text = str(exc).lower()
-    return any(
-        term in text
-        for term in ("429", "resource_exhausted", "quota exceeded", "rate limit", "too many requests")
-    )
-
-
-def _quota_retry_delay_seconds(exc: Exception) -> int:
-    text = str(exc)
-    match = re.search(r"retry in\s+(\d+(?:\.\d+)?)s", text, re.IGNORECASE)
-    if match:
-        try:
-            return max(5, int(float(match.group(1))))
-        except ValueError:
-            pass
-    return 20
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -128,8 +103,20 @@ def _table() -> sql.Identifier:
     return sql.Identifier(get_settings().rag_embeddings_table)
 
 
+def migrate_if_needed() -> bool:
+    """Ensure the schema (recreating it on an embedding-width change).
+
+    Returns True when the embeddings table was dropped so the caller can reset
+    every job's ``rag_status`` and let the indexes rebuild on the next chat.
+    """
+    global _DIMENSION_MIGRATED
+    _ensure_schema()
+    migrated, _DIMENSION_MIGRATED = _DIMENSION_MIGRATED, False
+    return migrated
+
+
 def _ensure_schema() -> None:
-    global _SCHEMA_READY
+    global _SCHEMA_READY, _DIMENSION_MIGRATED
     if _SCHEMA_READY:
         return
     settings = get_settings()
@@ -140,6 +127,21 @@ def _ensure_schema() -> None:
                 print("[RAG] Creating vector extension...")
                 cur.execute("CREATE EXTENSION IF NOT EXISTS vector;")
                 print("[RAG] Vector extension ensured")
+
+                # Switching embedding models changes the vector width; old vectors
+                # can't be compared with new ones, so drop the stale table and let
+                # indexes rebuild on demand.
+                cur.execute(
+                    "SELECT a.atttypmod FROM pg_attribute a "
+                    "WHERE a.attrelid = to_regclass(%s) AND a.attname = 'embedding' AND NOT a.attisdropped;",
+                    (settings.rag_embeddings_table,),
+                )
+                existing = cur.fetchone()
+                existing_dim = (existing[0] if not isinstance(existing, dict) else next(iter(existing.values()))) if existing else None
+                if existing_dim is not None and existing_dim != settings.rag_embedding_dim:
+                    print(f"[RAG] Embedding width changed ({existing_dim} -> {settings.rag_embedding_dim}); recreating table")
+                    cur.execute(sql.SQL("DROP TABLE {};").format(_table()))
+                    _DIMENSION_MIGRATED = True
                 
                 # Create embeddings table
                 print("[RAG] Creating embeddings table...")
@@ -201,43 +203,10 @@ def _ensure_schema() -> None:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Embeddings (Hugging Face Inference API, quota-aware batching)
+# Embeddings (OpenAI, batched + concurrent)
 # ─────────────────────────────────────────────────────────────────────────────
 
-def _get_hf_client():
-    """Return the active Hugging Face Inference client, importing the SDK only when needed.
-
-    A per-job user-supplied token (see ``api.services.request_context``) always
-    wins over the shared/env-configured client — cached per-token, never into
-    the module-global ``_hf_client``, so it can't leak to another user's job.
-    """
-    settings = get_settings()
-    override = get_api_key_override("hf_token")
-    if override:
-        cached = _hf_client_cache.get(override)
-        if cached is not None:
-            return cached
-        from huggingface_hub import InferenceClient
-
-        client = InferenceClient(model=settings.rag_embedding_model, provider="hf-inference", token=override)
-        _hf_client_cache[override] = client
-        return client
-
-    global _hf_client
-    if _hf_client is not None:
-        return _hf_client
-
-    if not settings.hf_token:
-        raise RuntimeError("HF_TOKEN is not set")
-
-    from huggingface_hub import InferenceClient
-
-    _hf_client = InferenceClient(
-        model=settings.rag_embedding_model,
-        provider="hf-inference",
-        token=settings.hf_token,
-    )
-    return _hf_client
+_EMBED_CONCURRENCY = 4
 
 
 def embed_texts(
@@ -245,49 +214,35 @@ def embed_texts(
     task_type: str = "RETRIEVAL_DOCUMENT",
     progress_cb: "Any | None" = None,
 ) -> list[list[float]]:
-    """Embed ``texts`` in provider-safe batches, retrying with backoff on quota errors.
+    """Embed ``texts`` in batches (several in flight at once), preserving order.
 
-    ``progress_cb(done, total)`` fires after each successful batch so callers can
-    surface live progress. Storage behavior is unchanged: vectors are returned
-    in full and the caller still performs a single bulk insert.
+    ``task_type`` is kept for caller compatibility; OpenAI embeddings are
+    symmetric so queries and documents are embedded identically. The SDK
+    retries 429/5xx responses with backoff. ``progress_cb(done, total)`` fires
+    as batches finish, in order.
     """
     if not texts:
         return []
 
-    settings = get_settings()
-    client = _get_hf_client()
-    is_query = task_type == "RETRIEVAL_QUERY"
+    size = get_settings().rag_embed_batch_size
+    batches = [texts[start:start + size] for start in range(0, len(texts), size)]
     vectors: list[list[float]] = []
     done = 0
 
-    for start in range(0, len(texts), settings.rag_embed_batch_size):
-        batch = texts[start:start + settings.rag_embed_batch_size]
-        if is_query:
-            batch = [_HF_QUERY_INSTRUCTION + text for text in batch]
-        last_error: Exception | None = None
-        for attempt in range(_MAX_EMBED_RETRIES):
-            try:
-                embeddings = client.feature_extraction(batch)
-                vectors.extend(np.asarray(embeddings).reshape(len(batch), -1).tolist())
-                last_error = None
-                break
-            except Exception as exc:  # noqa: BLE001 — retried below, re-raised if exhausted
-                last_error = exc
-                if _is_quota_error(exc) and attempt < _MAX_EMBED_RETRIES - 1:
-                    delay = min(_quota_retry_delay_seconds(exc), _MAX_BACKOFF_SECONDS)
-                    print(f"[RAG] Embedding quota hit, retrying batch in {delay}s ({exc})")
-                    time.sleep(delay)
-                    continue
-                raise
-        if last_error is not None:
-            raise last_error
+    def _embed(batch: list[str]) -> list[list[float]]:
+        return embed_batch(batch)
 
-        done += len(batch)
-        if progress_cb is not None:
-            try:
-                progress_cb(done, len(texts))
-            except Exception:  # noqa: BLE001 — progress reporting must never kill a build
-                pass
+    with ThreadPoolExecutor(max_workers=min(_EMBED_CONCURRENCY, len(batches))) as pool:
+        # copy_context() carries the per-job API-key override into worker threads.
+        futures = [pool.submit(contextvars.copy_context().run, _embed, batch) for batch in batches]
+        for batch, future in zip(batches, futures):
+            vectors.extend(future.result())
+            done += len(batch)
+            if progress_cb is not None:
+                try:
+                    progress_cb(done, len(texts))
+                except Exception:  # noqa: BLE001 — progress reporting must never kill a build
+                    pass
 
     return vectors
 
@@ -678,7 +633,7 @@ def start_rag_build(manager: "JobManager", job: "Job", api_key_overrides: dict[s
     """Kick off an async index build for ``job`` unless one is already running.
 
     Returns True if a build was (re)started, False if one was already in flight.
-    ``api_key_overrides`` (e.g. {"hf_token": "..."}) is re-applied at the top of
+    ``api_key_overrides`` (e.g. {"openai": "..."}) is re-applied at the top of
     the build thread — a new thread starts with no inherited context, so it
     must be passed explicitly rather than relying on contextvar propagation.
     """

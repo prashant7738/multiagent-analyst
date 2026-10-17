@@ -98,7 +98,20 @@ def create_app() -> FastAPI:
         except Exception:  # noqa: BLE001 — persistence may be unavailable at boot
             logger.warning("RAG startup sweep skipped: job manager unavailable.")
             return
+        migrated = False
+        if settings.database_url:
+            try:
+                from api.services import rag_service
+
+                # Recreates the embeddings table when the embedding width changed
+                # (e.g. 768-dim Hugging Face -> 1536-dim OpenAI); old indexes are invalid.
+                migrated = rag_service.migrate_if_needed()
+            except Exception:  # noqa: BLE001 — the schema is retried lazily on first RAG use
+                logger.warning("RAG schema migration check skipped.", exc_info=True)
         for job in manager.list_jobs():
+            if migrated and job.rag_status in {"ready", "building", "failed"}:
+                manager.set_rag_status(job.job_id, "not_built")
+                continue
             if job.rag_status == "building":
                 manager.set_rag_status(job.job_id, "failed", error="Indexing was interrupted by a server restart.")
                 logger.warning("Marked stale RAG build for job %s as failed.", job.job_id)

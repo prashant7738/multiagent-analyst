@@ -93,14 +93,14 @@ def maybe_start_rag_build(
     """Start RAG indexing after analysis, when the RAG dependencies are enabled."""
     job = manager.get_job(job_id)
     settings = get_settings()
-    has_hf_token = bool(settings.hf_token or (api_key_overrides or {}).get("hf_token"))
+    has_openai_key = bool(settings.openai_api_key or (api_key_overrides or {}).get("openai"))
     if (
         job is None
         or job.status != "completed"
         or job.result is None
         or not job.csv_path
         or not settings.database_url
-        or not has_hf_token
+        or not has_openai_key
         or job.rag_status == "ready"
     ):
         return False
@@ -194,7 +194,7 @@ def _run(
 ) -> None:
     """Blocking pipeline execution — intended to run inside a daemon thread.
 
-    ``api_key_overrides`` (e.g. {"groq": "...", "gemini": "...", "hf_token": "..."})
+    ``api_key_overrides`` (e.g. {"openai": "..."})
     is set as this thread's context right away — a new thread starts with no
     inherited context, so this must happen explicitly rather than relying on
     contextvar propagation from the request that launched it.

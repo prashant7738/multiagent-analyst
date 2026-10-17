@@ -130,31 +130,21 @@ class TestChatServiceFacts(unittest.TestCase):
         self.assertLessEqual(len(user_content), chat_service.MAX_LLM_USER_CONTENT_CHARS)
         self.assertIn("What is the biggest trend?", user_content)
 
-    def test_gemini_is_skipped_during_quota_cooldown(self):
+    def test_llm_failure_uses_deterministic_fallback_answer(self):
         job = Job(job_id="job-quota", result={"summary": {}, "stats": {}}, chat_history=[], rag_status="ready")
         manager = JobManager()
 
-        original_retry_at = chat_service._GEMINI_RETRY_AT
-        original_disabled = chat_service._GEMINI_DISABLED_BY_QUOTA
+        with patch.object(chat_service, "get_settings", return_value=type("S", (), {"database_url": "postgresql://x"})()), \
+             patch.object(chat_service.rag_service, "retrieve", return_value={"facts": [], "rows": []}), \
+             patch.object(chat_service, "chat_json", side_effect=RuntimeError("openai down")), \
+             patch.object(chat_service, "_fallback_answer", return_value={"answer": "fallback", "needs_new_chart": False, "chart_request": None, "source": "fallback"}) as fallback_answer:
+            outcome = chat_service.ask_question(manager, job, "What is the trend?")
 
-        try:
-            chat_service._GEMINI_DISABLED_BY_QUOTA = True
-            with patch.object(chat_service, "get_settings", return_value=type("S", (), {"database_url": "postgresql://x"})()), \
-                 patch.object(chat_service.rag_service, "retrieve", return_value={"facts": [], "rows": []}), \
-                 patch.object(chat_service, "_get_groq_client", side_effect=RuntimeError("groq down")), \
-                 patch.object(chat_service, "_call_gemini_json_with_failover") as gemini_call, \
-                 patch.object(chat_service, "_fallback_answer", return_value={"answer": "fallback", "needs_new_chart": False, "chart_request": None, "source": "fallback"}) as fallback_answer:
-                outcome = chat_service.ask_question(manager, job, "What is the trend?")
-
-            gemini_call.assert_not_called()
-            fallback_answer.assert_called_once()
-            # The live-LLM-failure fallback path now appends a visible note so a
-            # degraded answer doesn't look identical to a normal AI-generated one.
-            self.assertIn("fallback", outcome["answer"])
-            self.assertIn("temporarily unavailable", outcome["answer"])
-        finally:
-            chat_service._GEMINI_RETRY_AT = original_retry_at
-            chat_service._GEMINI_DISABLED_BY_QUOTA = original_disabled
+        fallback_answer.assert_called_once()
+        # The live-LLM-failure fallback path appends a visible note so a
+        # degraded answer doesn't look identical to a normal AI-generated one.
+        self.assertIn("fallback", outcome["answer"])
+        self.assertIn("temporarily unavailable", outcome["answer"])
 
     def test_fallback_answer_uses_correlation_facts(self):
         context = {
@@ -218,7 +208,7 @@ class TestAskQuestionRagStatusBranches(unittest.TestCase):
     def test_ready_status_retrieves_and_calls_llm(self):
         job = Job(job_id="job-ready", result={"summary": {}, "stats": {}}, rag_status="ready")
         retrieved = {"facts": [{"doc_type": "dataset_summary", "doc_text": "10 rows"}], "rows": []}
-        llm_response = {"answer": "Here you go.", "needs_new_chart": False, "chart_request": None, "source": "groq"}
+        llm_response = {"answer": "Here you go.", "needs_new_chart": False, "chart_request": None, "source": "openai"}
 
         with patch.object(chat_service, "get_settings", return_value=self.db_settings), \
              patch.object(chat_service.rag_service, "retrieve", return_value=retrieved) as retrieve_mock, \
@@ -228,7 +218,7 @@ class TestAskQuestionRagStatusBranches(unittest.TestCase):
         retrieve_mock.assert_called_once_with(job.job_id, "What's the trend?")
         llm_mock.assert_called_once()
         self.assertEqual(outcome["answer"], "Here you go.")
-        self.assertEqual(outcome["source"], "groq")
+        self.assertEqual(outcome["source"], "openai")
         self.assertEqual(outcome["index_status"], "ready")
 
     def test_ready_status_retrieval_error_falls_back(self):

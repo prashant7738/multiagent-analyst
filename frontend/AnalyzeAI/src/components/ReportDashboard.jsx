@@ -81,7 +81,7 @@ const ReportDashboard = ({ reportData }) => {
   const validationScore = validation.overall_validation_score || 0;
   const confidence = reportData_.reliability?.overall_confidence || 0.85;
 
-  // "llm" (Groq/Gemini classified each column this run) or "fallback" (both providers
+  // "llm" (OpenAI classified each column this run) or "fallback" (the LLM call
   // failed, so metadata-only heuristics were used instead) — see agent_2.py / result_builder.py.
   const taggingSource = summary.semantic_tagging_source;
   const taggingFellBack = taggingSource === "fallback";
@@ -210,7 +210,7 @@ const ReportDashboard = ({ reportData }) => {
                       ? `Column semantics used heuristic fallback — the AI model was unavailable during this run${
                           summary.semantic_tagging_error ? ` (${summary.semantic_tagging_error})` : ""
                         }.`
-                      : "Column semantics were classified by the AI model (Groq or Gemini)."}
+                      : "Column semantics were classified by the AI model (OpenAI)."}
                   </span>
                 </div>
               )}

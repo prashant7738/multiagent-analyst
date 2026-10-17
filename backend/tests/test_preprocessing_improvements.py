@@ -141,10 +141,10 @@ class TestAgent2Improvements(unittest.TestCase):
             handle.write(csv_text)
             temp_path = Path(handle.name)
 
-        original_client = agent_2.client
+        llm_off = patch.object(agent_2, "chat_json", side_effect=RuntimeError("LLM disabled in test"))
+        llm_off.start()
         try:
             state = agent_1.agent1_structural_profiler({"csv_path": str(temp_path), "errors": []})
-            agent_2.client = None
             result = agent_2.agent2_semantic_tagger(state)
 
             self.assertIn("__metadata__", result["schema_blueprint"])
@@ -152,7 +152,7 @@ class TestAgent2Improvements(unittest.TestCase):
             self.assertIn("confidence", result["schema_blueprint"]["customer_id"])
             self.assertGreaterEqual(result["schema_blueprint"]["customer_id"]["confidence"]["confidence_score"], 0)
         finally:
-            agent_2.client = original_client
+            llm_off.stop()
             temp_path.unlink(missing_ok=True)
 
 
@@ -192,10 +192,10 @@ class TestAgent3Improvements(unittest.TestCase):
             handle.write(csv_text)
             temp_path = Path(handle.name)
 
-        original_client = agent_2.client
+        llm_off = patch.object(agent_2, "chat_json", side_effect=RuntimeError("LLM disabled in test"))
+        llm_off.start()
         try:
             state = agent_1.agent1_structural_profiler({"csv_path": str(temp_path), "errors": []})
-            agent_2.client = None
             state = agent_2.agent2_semantic_tagger(state)
 
             with patch.object(agent_3, "_export_cleaned_dataset", return_value=(str(temp_path.with_suffix(".cleaned.csv")), None)):
@@ -206,7 +206,7 @@ class TestAgent3Improvements(unittest.TestCase):
             self.assertIn("cleaned_df", result)
             self.assertIsNotNone(result["cleaned_df"])
         finally:
-            agent_2.client = original_client
+            llm_off.stop()
             temp_path.unlink(missing_ok=True)
 
 

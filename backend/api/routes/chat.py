@@ -78,11 +78,7 @@ async def ask_dataset_question(
     if settings.database_url:
         try:
             keys = get_user_settings_store(settings).get_keys(user.user_id)
-            set_api_key_overrides({
-                "groq": keys.get("groq_api_key") or "",
-                "gemini": keys.get("gemini_api_key") or "",
-                "hf_token": keys.get("hf_token") or "",
-            })
+            set_api_key_overrides({"openai": keys.get("openai_api_key") or ""})
         except Exception:  # noqa: BLE001 — fall back to the shared/env keys
             logger.exception("Failed to load per-user API keys for %s; using shared keys.", user.user_id)
 

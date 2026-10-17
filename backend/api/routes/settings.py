@@ -1,5 +1,5 @@
-"""Per-user LLM API key settings — let a signed-in user supply their own Groq /
-Gemini / Hugging Face key when the app's shared/default key is out of quota,
+"""Per-user OpenAI API key settings — let a signed-in user supply their own
+key when the app's shared/default key is out of quota,
 revoked, or otherwise not working. Stored encrypted at rest; never echoed back
 in plaintext once saved (only a masked preview) — see ``user_settings_store.py``.
 """
@@ -18,12 +18,12 @@ from api.models.schemas import (
     AuthUser,
 )
 from api.routes.auth import get_current_user
-from api.routes.health import _check_gemini_health, _check_groq_health, _check_huggingface_health
+from api.routes.health import _check_openai_health
 from api.services.user_settings_store import PostgresUserSettingsStore
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
-_FIELD_BY_PROVIDER = {"groq": "groq_api_key", "gemini": "gemini_api_key", "hf_token": "hf_token"}
+_FIELD_BY_PROVIDER = {"openai": "openai_api_key"}
 
 
 def get_user_settings_store(settings: Settings = Depends(get_settings)) -> PostgresUserSettingsStore:
@@ -46,9 +46,7 @@ def _mask(value: str | None) -> str | None:
 
 def _status_response(keys: dict[str, str | None]) -> ApiKeysStatusResponse:
     return ApiKeysStatusResponse(
-        groq=ApiKeyStatus(configured=bool(keys.get("groq_api_key")), masked=_mask(keys.get("groq_api_key"))),
-        gemini=ApiKeyStatus(configured=bool(keys.get("gemini_api_key")), masked=_mask(keys.get("gemini_api_key"))),
-        hf_token=ApiKeyStatus(configured=bool(keys.get("hf_token")), masked=_mask(keys.get("hf_token"))),
+        openai=ApiKeyStatus(configured=bool(keys.get("openai_api_key")), masked=_mask(keys.get("openai_api_key"))),
     )
 
 
@@ -96,11 +94,6 @@ async def test_api_key(
     validation calls (which spend the submitter's own quota) can't be used as
     an open key-checking proxy by an anonymous caller.
     """
-    checkers = {
-        "groq": _check_groq_health,
-        "gemini": _check_gemini_health,
-        "hf_token": _check_huggingface_health,
-    }
-    checker = checkers[payload.provider]
+    checker = _check_openai_health
     result = checker(payload.api_key)
     return ApiKeyTestResponse(provider=payload.provider, status=result)

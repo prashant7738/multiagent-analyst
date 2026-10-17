@@ -29,11 +29,7 @@ def _api_key_overrides_for(user: AuthUser, settings: Settings) -> dict[str, str]
     except Exception:  # noqa: BLE001 — a broken settings lookup must never block analysis
         logger.exception("Failed to load per-user API keys for %s; using shared keys.", user.user_id)
         return {}
-    return {
-        "groq": keys.get("groq_api_key") or "",
-        "gemini": keys.get("gemini_api_key") or "",
-        "hf_token": keys.get("hf_token") or "",
-    }
+    return {"openai": keys.get("openai_api_key") or ""}
 
 logger = logging.getLogger("api.analysis")
 

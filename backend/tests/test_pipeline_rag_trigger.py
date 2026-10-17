@@ -12,7 +12,7 @@ class TestPipelineRagTrigger(unittest.TestCase):
         job = manager.create_job(filename="sample.csv", csv_path="/tmp/sample.csv")
         manager.set_result(job.job_id, state={}, errors=[], result={"summary": {}})
 
-        settings = SimpleNamespace(database_url="postgres", hf_token="token")
+        settings = SimpleNamespace(database_url="postgres", openai_api_key="token")
         with patch("api.services.pipeline_runner.get_settings", return_value=settings), \
              patch("api.services.rag_service.start_rag_build", return_value=True) as start_build:
             started = maybe_start_rag_build(manager, job.job_id)
@@ -26,7 +26,7 @@ class TestPipelineRagTrigger(unittest.TestCase):
         job = Job(job_id="ready-job", status="completed", result={"summary": {}}, rag_status="ready")
         manager._jobs[job.job_id] = job
 
-        settings = SimpleNamespace(database_url="postgres", hf_token="token")
+        settings = SimpleNamespace(database_url="postgres", openai_api_key="token")
         with patch("api.services.pipeline_runner.get_settings", return_value=settings), \
              patch("api.services.rag_service.start_rag_build") as start_build:
             started = maybe_start_rag_build(manager, job.job_id)

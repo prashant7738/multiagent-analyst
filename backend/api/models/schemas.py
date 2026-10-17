@@ -37,23 +37,14 @@ class AgentStatus(str, Enum):
 # Health
 # ---------------------------------------------------------------------------
 class LLMHealthStatus(BaseModel):
-    groq: str = Field(
+    openai: str = Field(
         default="unknown",
         description=(
-            "Groq status from a real completion call against the production model: "
+            "OpenAI status from a real completion call against the production model: "
             "healthy, not_configured, invalid_key, unauthorized, model_unavailable "
-            "(model decommissioned), quota_exceeded, or unreachable"
+            "(wrong or retired model ID), quota_exceeded, or unreachable"
         ),
     )
-    gemini: str = Field(
-        default="unknown",
-        description=(
-            "Gemini status from a real generate_content call against the production model: "
-            "healthy, not_configured, invalid_key, unauthorized, model_unavailable "
-            "(model retired), quota_exceeded, or unreachable"
-        ),
-    )
-    huggingface: str = Field(default="unknown", description="Hugging Face API status: healthy, unreachable, or error")
 
 
 class RAGHealthStatus(BaseModel):
@@ -112,20 +103,16 @@ class ApiKeyStatus(BaseModel):
 
 
 class ApiKeysStatusResponse(BaseModel):
-    groq: ApiKeyStatus
-    gemini: ApiKeyStatus
-    hf_token: ApiKeyStatus
+    openai: ApiKeyStatus
 
 
 class ApiKeysUpdateRequest(BaseModel):
     """Any field omitted/None leaves that key unchanged; "" clears it."""
-    groq_api_key: str | None = None
-    gemini_api_key: str | None = None
-    hf_token: str | None = None
+    openai_api_key: str | None = None
 
 
 class ApiKeyTestRequest(BaseModel):
-    provider: str = Field(pattern="^(groq|gemini|hf_token)$")
+    provider: str = Field(pattern="^openai$")
     api_key: str = Field(min_length=1)
 
 
@@ -240,12 +227,12 @@ class ChatMessage(BaseModel):
     content: str
     chart: dict[str, str] | None = None
     ts: datetime | None = None
-    source: str | None = None  # assistant only: "groq" | "gemini" | "fallback"
+    source: str | None = None  # assistant only: "openai" | "fallback"
 
 
 class ChatResponse(BaseModel):
     answer: str
-    source: str  # "groq" | "gemini" | "fallback"
+    source: str  # "openai" | "fallback"
     chart: dict[str, str] | None = None
     chart_generated: bool = False
     history: list[ChatMessage] = Field(default_factory=list)

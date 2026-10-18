@@ -22,14 +22,28 @@ export function chartUrl(pathOrUrl) {
 }
 
 /**
- * Full URL to download the Agent 6 report (PDF/HTML) for a completed job.
- * Carries the bearer token as a query param because this URL is used both by
- * fetch() and by plain <a href target="_blank"> links, which can't set headers.
+ * Fetch the Agent 6 report (PDF/HTML) for a completed job as a Blob.
+ * Uses the Authorization header — the session token never goes in a URL.
  */
-export function reportDownloadUrl(jobId, format = 'html') {
-  const token = readStoredToken();
-  const tokenParam = token ? `&token=${encodeURIComponent(token)}` : "";
-  return apiUrl(`/api/report/${jobId}?format=${format}${tokenParam}`);
+export async function fetchReportBlob(jobId, format = "html") {
+  const res = await authedFetch(`/api/report/${jobId}?format=${format}`);
+  if (!res.ok) {
+    throw new Error(`Failed to download ${format.toUpperCase()} report: ${res.statusText}`);
+  }
+  return res.blob();
+}
+
+/** Download the report to disk via a temporary object URL. */
+export async function saveReport(jobId, format = "html") {
+  const blob = await fetchReportBlob(jobId, format);
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `insight_report_${String(jobId).slice(0, 8)}.${format === "pdf" ? "pdf" : "html"}`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.URL.revokeObjectURL(url);
 }
 
 async function parseJsonOrThrow(res) {
@@ -130,49 +144,78 @@ export async function analyzeCsv(file, options = {}) {
   return parseJsonOrThrow(res);
 }
 
+/** POST /api/analyze/{job_id}/ticket — short-lived, single-job ticket for the SSE stream. */
+export async function fetchStreamTicket(jobId) {
+  const res = await authedFetch(`/api/analyze/${jobId}/ticket`, { method: "POST" });
+  const body = await parseJsonOrThrow(res);
+  return body.ticket;
+}
+
+const STREAM_EVENT_NAMES = [
+  "queued",
+  "progress",
+  "csv_loaded",
+  "pipeline_started",
+  "charts_generated",
+  "validation_passed",
+  "validation_failed",
+  "report_generated",
+  "pipeline_finished",
+  "completed",
+  "pipeline_failed",
+  "pipeline_cancelled",
+  "error",
+];
+
 /**
  * Open an SSE subscription to a job's progress stream.
  * `handlers` may include onEvent(name, data), onOpen(), onError(err).
- * Returns the EventSource so the caller can close() it.
+ * Returns a handle whose close() works immediately, even before the
+ * connection exists (the ticket request is still in flight).
  *
- * EventSource can't set custom headers, so the bearer token is passed as a
- * ?token= query param instead (the backend's auth dependency accepts either).
+ * EventSource can't set custom headers, so instead of the session token it is
+ * given a short-lived ticket scoped to this one job's stream.
  */
 export function subscribeToJobStream(streamUrl, { onEvent, onOpen, onError } = {}) {
-  const token = readStoredToken();
-  const url = new URL(apiUrl(streamUrl));
-  if (token) url.searchParams.set("token", token);
-  const source = new EventSource(url.toString());
+  let source = null;
+  let closed = false;
 
-  const names = [
-    "progress",
-    "csv_loaded",
-    "pipeline_started",
-    "charts_generated",
-    "validation_passed",
-    "validation_failed",
-    "report_generated",
-    "pipeline_finished",
-    "completed",
-    "pipeline_failed",
-    "pipeline_cancelled",
-    "error",
-  ];
-  for (const name of names) {
-    source.addEventListener(name, (evt) => {
-      let data = {};
-      try {
-        data = JSON.parse(evt.data);
-      } catch {
-        // ignore malformed payload
+  const jobId = /\/api\/analyze\/([^/]+)\/stream/.exec(streamUrl)?.[1];
+
+  (async () => {
+    try {
+      if (!jobId) throw new Error("Invalid stream URL.");
+      const ticket = await fetchStreamTicket(jobId);
+      if (closed) return;
+
+      const url = new URL(apiUrl(streamUrl));
+      url.searchParams.set("ticket", ticket);
+      source = new EventSource(url.toString());
+
+      for (const name of STREAM_EVENT_NAMES) {
+        source.addEventListener(name, (evt) => {
+          let data = {};
+          try {
+            data = JSON.parse(evt.data);
+          } catch {
+            // ignore malformed payload
+          }
+          onEvent?.(name, data);
+        });
       }
-      onEvent?.(name, data);
-    });
-  }
-  source.onopen = () => onOpen?.();
-  source.onerror = (err) => onError?.(err);
+      source.onopen = () => onOpen?.();
+      source.onerror = (err) => onError?.(err);
+    } catch (err) {
+      if (!closed) onError?.(err);
+    }
+  })();
 
-  return source;
+  return {
+    close() {
+      closed = true;
+      source?.close();
+    },
+  };
 }
 
 /** GET /api/analyze/{job_id}/result — returns the raw AnalysisResult payload. */

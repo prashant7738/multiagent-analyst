@@ -7,13 +7,13 @@ as a fallback for clients that cannot use EventSource.
 from __future__ import annotations
 
 import logging
-import shutil
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from api.config import Settings, get_settings
 from api.models.schemas import AuthUser, JobStatus, JobSummary
 from api.routes.auth import get_current_user
+from api.services.job_cleanup import delete_artifacts, purge_job
 from api.services.job_manager import Job, JobManager, get_job_manager
 from api.utils.response import success
 
@@ -52,7 +52,7 @@ def _require_owned_job(manager: JobManager, job_id: str, user: AuthUser) -> Job:
 
 
 @router.get("", response_model=list[JobSummary])
-async def list_jobs(
+def list_jobs(
     manager: JobManager = Depends(get_job_manager),
     user: AuthUser = Depends(get_current_user),
 ) -> list[JobSummary]:
@@ -62,7 +62,7 @@ async def list_jobs(
 
 
 @router.get("/{job_id}", response_model=JobSummary)
-async def get_job(
+def get_job(
     job_id: str,
     manager: JobManager = Depends(get_job_manager),
     user: AuthUser = Depends(get_current_user),
@@ -73,36 +73,11 @@ async def get_job(
 
 
 def _delete_artifacts(job: Job, settings: Settings) -> None:
-    """Best-effort removal of every on-disk artifact belonging to a job.
-
-    Covers the uploaded CSV (``uploads/{job_id}.csv``), per-job chart/report
-    folders (``outputs/charts/<job_id>/``, ``outputs/reports/<job_id>/``) and
-    the flat chat charts named ``chat_<job_id[:8]>_*.png``.
-    """
-    upload = settings.uploads_dir / f"{job.job_id}.csv"
-    upload.unlink(missing_ok=True)
-
-    for directory in (settings.charts_dir / job.job_id, settings.reports_dir / job.job_id):
-        shutil.rmtree(directory, ignore_errors=True)
-
-    prefix = f"chat_{job.job_id[:8]}_"
-    for chat_chart in settings.charts_dir.glob(f"{prefix}*.png"):
-        chat_chart.unlink(missing_ok=True)
+    delete_artifacts(job, settings)
 
 
 def _purge_job(job: Job, settings: Settings, manager: JobManager) -> None:
-    """Remove one job's artifacts, RAG embeddings, and stored record."""
-    _delete_artifacts(job, settings)
-
-    try:
-        from api.services.rag_service import delete_job_documents
-
-        delete_job_documents(job.job_id)
-    except Exception:  # noqa: BLE001 — embeddings live only when Postgres is configured
-        logger.debug("RAG cleanup skipped for job %s", job.job_id)
-
-    manager.delete_job(job.job_id)
-    logger.info("Deleted job %s (file=%s)", job.job_id, job.filename)
+    purge_job(job, settings, manager)
 
 
 def _is_running(job: Job) -> bool:
@@ -110,7 +85,7 @@ def _is_running(job: Job) -> bool:
 
 
 @router.delete("/{job_id}")
-async def delete_job(
+def delete_job(
     job_id: str,
     settings: Settings = Depends(get_settings),
     manager: JobManager = Depends(get_job_manager),
@@ -129,7 +104,7 @@ async def delete_job(
 
 
 @router.delete("")
-async def delete_all_jobs(
+def delete_all_jobs(
     settings: Settings = Depends(get_settings),
     manager: JobManager = Depends(get_job_manager),
     user: AuthUser = Depends(get_current_user),

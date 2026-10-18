@@ -25,6 +25,7 @@ large files, so it must always run in a background thread (see
 from __future__ import annotations
 
 import contextvars
+import logging
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -40,7 +41,10 @@ from pgvector.psycopg import register_vector
 from agents.llm_client import embed_batch
 from api.config import get_settings
 from api.services.db_pool import get_pool
+from api.utils.errors import new_error_id
 from api.utils.serialization import json_safe
+
+logger = logging.getLogger("api.rag")
 
 if TYPE_CHECKING:
     from api.services.job_manager import Job, JobManager
@@ -649,8 +653,11 @@ def start_rag_build(manager: "JobManager", job: "Job", api_key_overrides: dict[s
             sample_info = build_rag_index(job)
             manager.set_rag_status(job.job_id, "ready", sample_info=sample_info)
         except Exception as exc:  # noqa: BLE001 — never let the background thread crash silently
-            print(f"[RAG] Index build failed for job {job.job_id}: {exc}")
-            manager.set_rag_status(job.job_id, "failed", error=str(exc))
+            error_id = new_error_id()
+            logger.exception("RAG index build failed for job %s [ref %s]", job.job_id, error_id)
+            manager.set_rag_status(
+                job.job_id, "failed", error=f"Indexing failed (reference {error_id}). Chat will use the report data only."
+            )
 
     threading.Thread(target=_run, daemon=True, name=f"rag-build-{job.job_id[:8]}").start()
     return True

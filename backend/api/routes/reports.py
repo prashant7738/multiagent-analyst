@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, StreamingResponse, Response
 from api.config import Settings, get_settings
 from api.models.schemas import AuthUser
 from api.routes.auth import get_current_user
+from api.services import tickets
 from api.services.job_manager import JobManager, get_job_manager
 
 try:
@@ -39,7 +40,7 @@ def _resolve_within(base: Path, candidate: Path) -> Path:
 
 
 @router.get("/api/report/{job_id}", response_model=None)
-async def download_report(
+def download_report(
     job_id: str,
     format: str = Query("html", pattern="^(html|pdf)$"),
     settings: Settings = Depends(get_settings),
@@ -117,16 +118,21 @@ async def download_report(
 
 
 @router.get("/plots/{file_path:path}")
-async def get_plot(
+def get_plot(
     file_path: str,
+    sig: str | None = Query(default=None),
     settings: Settings = Depends(get_settings),
 ) -> FileResponse:
     """Serve a generated chart PNG from the charts directory.
 
     Charts may live flat in ``outputs/charts`` or in per-job subfolders
-    (``outputs/charts/<job_id>/…``); both resolve here. Path traversal is
-    rejected via :func:`_resolve_within`.
+    (``outputs/charts/<job_id>/…``); both resolve here. ``<img>`` tags can't send
+    an ``Authorization`` header, so access requires the signed, expiring ``sig``
+    the API attaches to chart URLs it returns to the owner (see ``api.services.tickets``).
+    Path traversal is rejected via :func:`_resolve_within`.
     """
+    if not tickets.verify(tickets.plot_scope(file_path), sig):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing or expired chart link.")
     if not file_path or file_path.strip(".") in {"", "."}:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid path.")
     if "\\" in file_path or ".." in file_path:
@@ -136,4 +142,8 @@ async def get_plot(
     if not resolved.exists() or not resolved.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Chart not found: {file_path}")
 
-    return FileResponse(path=resolved, media_type="image/png")
+    return FileResponse(
+        path=resolved,
+        media_type="image/png",
+        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
+    )

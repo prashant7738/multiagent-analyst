@@ -1287,11 +1287,14 @@ STRUCTURAL_RULE_REVIEW_PCT = 90.0
 BROKEN_RULE_FIRE_RATE_PCT = 95.0  # If a rule fires on >95% of rows, treat it as likely misconfigured
 
 
-def _auto_detect_bounds(values, meta=None):
+def _auto_detect_bounds(values, meta=None, percent_min_fit=0.95):
     """
     Auto-detect appropriate bounds for a numeric column by inspecting actual data.
     If most values are in [0,1], use ratio scale [0.0, 1.0].
-    If most values are in [0,100], use percent scale [0.0, 100.0].
+    If most values (``percent_min_fit``) are in [0,100], use percent scale [0.0, 100.0].
+    Columns already known to be percentages (by tag or name) pass a lower
+    ``percent_min_fit`` so a handful of out-of-range rows doesn't hide the very
+    violations the rule exists to catch.
     Otherwise, return None (no bounds check needed for arbitrary ranges like revenue).
     """
     if values is None or len(values) == 0:
@@ -1309,14 +1312,14 @@ def _auto_detect_bounds(values, meta=None):
     
     # Check if it looks like a percent (mostly in [0, 100])
     percent_fits = (clean_vals >= 0.0) & (clean_vals <= 100.0)
-    if percent_fits.mean() > 0.95:
+    if percent_fits.mean() > percent_min_fit:
         return (0.0, 100.0)
     
     # Column doesn't fit a standard bounds pattern (could be revenue, costs, etc.)
     return None
 
 
-def _percentage_bounds(values, meta=None):
+def _percentage_bounds(values, meta=None, percent_min_fit=0.95):
     """
     Determine appropriate bounds for a numeric column.
     First checks explicit metadata (unit_scale), then auto-detects from data.
@@ -1333,7 +1336,7 @@ def _percentage_bounds(values, meta=None):
     
     # Second priority: auto-detect from actual data distribution
     if values is not None:
-        detected = _auto_detect_bounds(values, meta)
+        detected = _auto_detect_bounds(values, meta, percent_min_fit=percent_min_fit)
         if detected is not None:
             return detected
     
@@ -1398,7 +1401,7 @@ def _detect_data_quality_issues(df, schema_blueprint):
             key.split(" out of ")[0] for key in issues_by_rule
         }:
             rules_checked.add(f"{col} percentage bounds")
-            bounds = _percentage_bounds(_num(col), meta)
+            bounds = _percentage_bounds(_num(col), meta, percent_min_fit=0.5)
             if bounds is not None:  # Only apply bounds check if we detected appropriate bounds
                 lower, upper = bounds
                 _record((_num(col) < lower) | (_num(col) > upper), f"{col} out of [{lower:g}, {upper:g}]")
@@ -1408,7 +1411,7 @@ def _detect_data_quality_issues(df, schema_blueprint):
             if "amount" in tokens:
                 _record(d < 0, f"{col} < 0")
             else:
-                bounds = _percentage_bounds(d, meta)
+                bounds = _percentage_bounds(d, meta, percent_min_fit=0.5)
                 if bounds is not None:  # Only apply bounds check if we detected appropriate bounds
                     lower, upper = bounds
                     if not meta.get("unit_scale") and meta.get("semantic_tag") not in {"percentage", "discount"} and upper == 1.0:

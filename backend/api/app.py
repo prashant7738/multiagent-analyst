@@ -17,6 +17,9 @@ from fastapi.responses import JSONResponse
 # NOTE: importing api.config first performs the sys.path / cwd bootstrap.
 from api.config import Settings, get_settings
 from api.middleware.cors import configure_cors
+from api.middleware.security_headers import SecurityHeadersMiddleware
+from api.utils.errors import new_error_id
+from api.utils.serialization import json_safe
 from api.routes import analysis, auth, chat, health, jobs, reports, settings as settings_routes
 
 logging.basicConfig(
@@ -44,6 +47,8 @@ def create_app() -> FastAPI:
         ),
     )
 
+    # Added before CORS so CORS ends up outermost and also covers preflight/error responses.
+    app.add_middleware(SecurityHeadersMiddleware, hsts=settings.is_production)
     configure_cors(app)
 
     # ── Routers ───────────────────────────────────────────────────────────
@@ -58,20 +63,24 @@ def create_app() -> FastAPI:
     # ── Global exception handlers — never crash, always JSON ─────────────
     @app.exception_handler(RequestValidationError)
     async def _on_validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
-        logger.warning("Validation error on %s: %s", request.url.path, exc.errors())
+        # Drop the offending input/ctx: they can hold secrets (e.g. a rejected password)
+        # that must not be logged or echoed back.
+        errors = [{k: v for k, v in err.items() if k not in {"input", "ctx", "url"}} for err in exc.errors()]
+        logger.warning("Validation error on %s: %s", request.url.path, errors)
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={"status": "error", "message": "Request validation failed",
-                     "detail": exc.errors()},
+                     "detail": json_safe(errors)},
         )
 
     @app.exception_handler(Exception)
     async def _on_unhandled(request: Request, exc: Exception) -> JSONResponse:
-        logger.exception("Unhandled error on %s", request.url.path)
+        error_id = new_error_id()
+        logger.exception("Unhandled error on %s [ref %s]", request.url.path, error_id)
         return JSONResponse(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             content={"status": "error", "message": "Internal server error",
-                     "detail": str(exc)},
+                     "detail": f"Unexpected error (reference {error_id})."},
         )
 
     @app.get("/", tags=["meta"])
@@ -82,6 +91,64 @@ def create_app() -> FastAPI:
             "docs": "/docs",
             "health": "/api/health",
         }
+
+    @app.on_event("startup")
+    async def _prepare_services() -> None:
+        """Validate security-critical config and prepare auth storage once at boot."""
+        from fastapi.concurrency import run_in_threadpool
+
+        from api.services import crypto
+
+        if settings.is_production:
+            # Raises MissingEncryptionKeyError -> the process refuses to start.
+            crypto.validate_configuration()
+
+        if not settings.database_url:
+            return
+
+        def _prepare_auth_store() -> None:
+            from api.services.auth_store import get_shared_auth_store
+
+            store = get_shared_auth_store(settings)
+            store.ensure_schema()
+            removed = store.purge_expired_sessions()
+            if removed:
+                logger.info("Purged %d expired login session(s).", removed)
+
+        try:
+            await run_in_threadpool(_prepare_auth_store)
+        except Exception:  # noqa: BLE001 — schema setup is retried lazily on first use
+            logger.warning("Auth storage preparation skipped at startup.", exc_info=True)
+
+    @app.on_event("startup")
+    async def _start_janitor() -> None:
+        """Fail jobs orphaned by a restart, then keep memory/disk/session housekeeping running."""
+        from fastapi.concurrency import run_in_threadpool
+
+        from api.services.job_manager import get_job_manager
+        from api.services.janitor import Janitor, run_once
+
+        try:
+            manager = get_job_manager()
+            auth_store = None
+            if settings.database_url:
+                from api.services.auth_store import get_shared_auth_store
+
+                auth_store = get_shared_auth_store(settings)
+            report = await run_in_threadpool(run_once, manager, settings, auth_store)
+            if any(report.values()):
+                logger.info("Startup housekeeping: %s", report)
+            janitor = Janitor(manager, settings, auth_store, settings.janitor_interval_seconds)
+            janitor.start()
+            app.state.janitor = janitor
+        except Exception:  # noqa: BLE001 — housekeeping must never stop the API from booting
+            logger.warning("Janitor not started.", exc_info=True)
+
+    @app.on_event("shutdown")
+    async def _stop_janitor() -> None:
+        janitor = getattr(app.state, "janitor", None)
+        if janitor is not None:
+            janitor.stop()
 
     @app.on_event("startup")
     async def _sweep_stale_rag_builds() -> None:

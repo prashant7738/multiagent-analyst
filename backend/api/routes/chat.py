@@ -10,6 +10,7 @@ from api.config import Settings, get_settings
 from api.models.schemas import AuthUser, ChatAskRequest, ChatMessage, ChatResponse
 from api.routes.auth import get_current_user
 from api.routes.settings import get_user_settings_store
+from api.services import tickets
 from api.services.chat_service import ask_question, build_fallback_chat_response
 from api.services.job_manager import JobManager, get_job_manager
 from api.services.request_context import set_api_key_overrides, set_current_user_id
@@ -27,6 +28,13 @@ def _get_owned_job(job_id: str, manager: JobManager, user: AuthUser):
     return job
 
 
+def _signed_history(messages: list[dict], settings: Settings, job_id: str) -> list[ChatMessage]:
+    """Chat charts are stored as bare /plots URLs; sign them for this response only."""
+    return [
+        ChatMessage(**tickets.sign_plot_urls(message, settings.charts_dir, job_id)) for message in messages
+    ]
+
+
 def _get_ready_job(job_id: str, manager: JobManager, user: AuthUser):
     job = _get_owned_job(job_id, manager, user)
     if job.status != "completed":
@@ -38,18 +46,19 @@ def _get_ready_job(job_id: str, manager: JobManager, user: AuthUser):
 
 
 @router.get("", response_model=list[ChatMessage])
-async def get_chat_history(
+def get_chat_history(
     job_id: str,
     manager: JobManager = Depends(get_job_manager),
     user: AuthUser = Depends(get_current_user),
+    settings: Settings = Depends(get_settings),
 ) -> list[ChatMessage]:
     """Return the stored Q&A transcript for this job."""
     job = _get_owned_job(job_id, manager, user)
-    return [ChatMessage(**message) for message in job.chat_history]
+    return _signed_history(job.chat_history, settings, job_id)
 
 
 @router.delete("", response_model=list[ChatMessage])
-async def clear_chat_history(
+def clear_chat_history(
     job_id: str,
     manager: JobManager = Depends(get_job_manager),
     user: AuthUser = Depends(get_current_user),
@@ -66,7 +75,7 @@ async def clear_chat_history(
 
 
 @router.post("", response_model=ChatResponse)
-async def ask_dataset_question(
+def ask_dataset_question(
     job_id: str,
     payload: ChatAskRequest,
     manager: JobManager = Depends(get_job_manager),
@@ -108,12 +117,12 @@ async def ask_dataset_question(
     manager.add_chat_messages(job_id, [user_message, assistant_message])
 
     updated_job = manager.get_job(job_id)
-    history = [ChatMessage(**message) for message in (updated_job.chat_history if updated_job else [])]
+    history = _signed_history(updated_job.chat_history if updated_job else [], settings, job_id)
 
     return ChatResponse(
         answer=outcome["answer"],
         source=outcome["source"],
-        chart=outcome.get("chart"),
+        chart=tickets.sign_plot_urls(outcome.get("chart"), settings.charts_dir, job_id),
         chart_generated=outcome.get("chart_generated", False),
         history=history,
         index_status=outcome.get("index_status"),

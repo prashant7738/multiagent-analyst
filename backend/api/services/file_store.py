@@ -14,6 +14,10 @@ from threading import Lock
 from typing import Any
 
 
+# Large per-job documents that a history listing never needs.
+_HEAVY_KEYS = frozenset({"state", "result", "events", "chat_history"})
+
+
 class FileJobStore:
     def __init__(self, path: str | Path) -> None:
         self.path = Path(path)
@@ -65,6 +69,32 @@ class FileJobStore:
         with self._lock:
             self._jobs[job_id] = dict(record)
             self._flush()
+
+    def update_job_fields(self, job_id: str, fields: dict[str, Any]) -> None:
+        with self._lock:
+            record = self._jobs.get(job_id)
+            if record is None:
+                return
+            record.update(fields)
+            self._flush()
+
+    def append_job_event(self, job_id: str, event: dict[str, Any], progress: dict[str, Any], updated_at: Any) -> None:
+        with self._lock:
+            record = self._jobs.get(job_id)
+            if record is None:
+                return
+            record["events"] = [*(record.get("events") or []), event]
+            record["progress"] = progress
+            record["updated_at"] = updated_at
+            self._flush()
+
+    def list_job_summaries(self, user_id: str | None = None) -> list[dict[str, Any]]:
+        with self._lock:
+            return [
+                {k: v for k, v in record.items() if k not in _HEAVY_KEYS}
+                for record in self._jobs.values()
+                if user_id is None or record.get("user_id") == user_id
+            ]
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
         with self._lock:

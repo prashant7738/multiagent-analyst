@@ -10,7 +10,7 @@ import ResultsView from "@/components/ResultsView";
 import ReportDashboard from "@/components/ReportDashboard";
 import DownloadReportModal from "@/components/DownloadReportModal";
 import DatasetChat from "@/components/DatasetChat";
-import { analyzeCsv, subscribeToJobStream, fetchJob, fetchJobResult, reportDownloadUrl, cancelJob } from "@/lib/api";
+import { analyzeCsv, subscribeToJobStream, fetchJob, fetchJobResult, cancelJob } from "@/lib/api";
 
 const AGENTS = [
   {
@@ -339,7 +339,6 @@ export default function AnalyzePage() {
 
   const doneCount = agentStates.filter((a) => a.status === DONE).length;
   const progressPct = (doneCount / AGENTS.length) * 100;
-  const reportHref = jobId ? reportDownloadUrl(jobId) : "#";
   const analysisReady = Boolean(jobId && agentStates.some((agent) => agent.id === 6 && agent.status === DONE));
   const openAnalysis = () => {
     if (jobId) navigate(`/analyze/${jobId}`);

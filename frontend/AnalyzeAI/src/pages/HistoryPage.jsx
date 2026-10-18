@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { Search, Download, Trash2, Eye, Filter } from "lucide-react";
 import AppLayout from "@/layouts/AppLayout";
 import useJobHistory from "@/hooks/useJobHistory";
-import { reportDownloadUrl } from "@/lib/api";
+import { saveReport } from "@/lib/api";
 
 const StatusBadge = ({ status }) => {
   const statusConfig = {
@@ -281,17 +281,15 @@ export default function HistoryPage() {
                             <Eye className="w-4 h-4" />
                           </motion.button>
                           {job.reportAvailable && (
-                            <motion.a
+                            <motion.button
                               whileHover={{ scale: 1.05 }}
                               whileTap={{ scale: 0.95 }}
-                              href={reportDownloadUrl(job.id)}
-                              target="_blank"
-                              rel="noreferrer"
+                              onClick={() => saveReport(job.id).catch((err) => window.alert(err.message))}
                               className="p-2 text-ink-secondary hover:text-green-700 dark:hover:text-green-600 hover:bg-neutral-100 dark:hover:bg-neutral-800 rounded-sm transition-colors"
                               title="Download report"
                             >
                               <Download className="w-4 h-4" />
-                            </motion.a>
+                            </motion.button>
                           )}
                         </>
                       )}

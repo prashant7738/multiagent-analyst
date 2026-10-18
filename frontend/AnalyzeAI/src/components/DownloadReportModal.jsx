@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Download, FileText, Table, Code, X, Check, Loader, CheckCircle } from 'lucide-react';
-import { reportDownloadUrl } from '@/lib/api';
+import { saveReport } from '@/lib/api';
 
 /**
  * Report Download Component
@@ -44,30 +44,7 @@ const DownloadReportModal = ({ isOpen, onClose, reportData, jobId }) => {
         throw new Error('Job ID is missing. Please reload the page and try again.');
       }
 
-      // Call the backend API to get the report with selected format
-      const reportUrl = reportDownloadUrl(actualJobId, selectedFormat);
-
-      // Fetch the report file from the backend
-      const response = await fetch(reportUrl);
-      if (!response.ok) {
-        throw new Error(`Failed to download ${selectedFormat.toUpperCase()} report: ${response.statusText}`);
-      }
-
-      // Get the file content
-      const blob = await response.blob();
-
-      // Use appropriate extension based on selected format
-      const extension = selectedFormat === 'pdf' ? 'pdf' : 'html';
-
-      // Create a download link
-      const url = window.URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `insight_report_${actualJobId?.slice(0, 8) || 'export'}.${extension}`;
-      document.body.appendChild(link);
-      link.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(link);
+      await saveReport(actualJobId, selectedFormat);
 
       setDownloadComplete(true);
       setTimeout(() => {

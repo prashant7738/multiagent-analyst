@@ -25,8 +25,10 @@ from typing import Any
 # Importing config first bootstraps sys.path + cwd so the pipeline/agents import.
 from api.config import get_settings
 from api.services.job_manager import JobManager
+from api.services.job_scheduler import JobScheduler
 from api.services.request_context import set_api_key_overrides, set_current_user_id
 from api.services.result_builder import build_result
+from api.utils.errors import new_error_id, public_error_message
 from api.utils.serialization import EXCLUDED_HEAVY_STATE_KEYS
 
 logger = logging.getLogger("api.pipeline_runner")
@@ -279,17 +281,32 @@ def _run(
                     job_id, bool(final_state.get("report_path")), len(pipeline_errors))
 
     except Exception as exc:  # noqa: BLE001 — never let a job crash the server
-        tb = traceback.format_exc()
-        logger.error("Job %s failed: %s\n%s", job_id, exc, tb)
-        manager.fail(job_id, str(exc))
+        # Full detail stays in the server log; clients only get a safe message + reference.
+        error_id = new_error_id()
+        logger.error("Job %s failed [ref %s]: %s\n%s", job_id, error_id, exc, traceback.format_exc())
+        message = public_error_message(exc, error_id)
+        manager.fail(job_id, message)
         manager.append_event(job_id, {
             "event": "pipeline_failed",
             "status": "failed",
-            "message": str(exc),
-            "detail": {"traceback": tb},
+            "message": message,
+            "detail": {"error_id": error_id},
         })
     finally:
         manager.mark_finished(job_id)
+
+
+_scheduler: JobScheduler | None = None
+_scheduler_lock = threading.Lock()
+
+
+def get_scheduler() -> JobScheduler:
+    """Process-wide worker pool sized by ``API_MAX_CONCURRENT_JOBS``."""
+    global _scheduler
+    with _scheduler_lock:
+        if _scheduler is None:
+            _scheduler = JobScheduler(get_settings().max_concurrent_jobs)
+        return _scheduler
 
 
 def start_pipeline_job(
@@ -298,14 +315,15 @@ def start_pipeline_job(
     csv_path: str,
     runtime_config: dict[str, Any] | None = None,
     api_key_overrides: dict[str, Any] | None = None,
-) -> threading.Thread:
-    """Launch the pipeline for ``job_id`` in a background daemon thread."""
-    get_settings()  # ensure config/dirs are ready
-    thread = threading.Thread(
-        target=_run,
-        args=(manager, job_id, csv_path, runtime_config, api_key_overrides),
-        name=f"pipeline-{job_id[:8]}",
-        daemon=True,
-    )
-    thread.start()
-    return thread
+) -> int:
+    """Queue the pipeline for ``job_id``; returns how many jobs are ahead of it."""
+    scheduler = get_scheduler()
+    ahead = scheduler.submit(_run, manager, job_id, csv_path, runtime_config, api_key_overrides)
+    if ahead > 0:
+        manager.append_event(job_id, {
+            "event": "queued",
+            "message": f"Waiting for a free worker ({ahead} analysis ahead)"
+            if ahead == 1 else f"Waiting for a free worker ({ahead} analyses ahead)",
+            "detail": {"ahead": ahead},
+        })
+    return ahead

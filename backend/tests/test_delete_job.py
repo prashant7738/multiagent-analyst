@@ -1,11 +1,13 @@
 import tempfile
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
 from api.app import app
+from api.models.schemas import AuthUser
 from api.routes import jobs as jobs_routes
 from api.routes.jobs import _delete_artifacts
 from api.services.file_store import FileJobStore
@@ -81,11 +83,11 @@ class TestDeleteJob(unittest.TestCase):
             tmp = Path(tmpdir)
             manager = JobManager(FileJobStore(tmp / "analysis_jobs.json"))
 
-            done = manager.create_job(filename="a.csv")
+            done = manager.create_job(filename="a.csv", user_id="u1")
             manager.set_result(done.job_id, state={}, errors=[], result={})
-            failed = manager.create_job(filename="b.csv")
+            failed = manager.create_job(filename="b.csv", user_id="u1")
             manager.fail(failed.job_id, "boom")
-            running = manager.create_job(filename="c.csv")
+            running = manager.create_job(filename="c.csv", user_id="u1")
             manager.set_status(running.job_id, "processing")
 
             root = tmp / "fs"
@@ -99,6 +101,9 @@ class TestDeleteJob(unittest.TestCase):
 
             app.dependency_overrides[jobs_routes.get_job_manager] = lambda: manager
             app.dependency_overrides[jobs_routes.get_settings] = lambda: settings
+            app.dependency_overrides[jobs_routes.get_current_user] = lambda: AuthUser(
+                user_id="u1", name="U", email="u@example.com", created_at=datetime.now(timezone.utc)
+            )
             try:
                 client = TestClient(app)
                 resp = client.delete("/api/jobs")

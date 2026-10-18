@@ -29,7 +29,7 @@ function SectionHeading({ title, sub }) {
   );
 }
 
-export default function ResultsView({ result, jobId }) {
+export default function ResultsView({ result }) {
   const narrative = result.insight_narrative || {};
   const findings = Array.isArray(narrative.key_findings) ? narrative.key_findings : [];
   const charts = result.charts || [];
@@ -119,18 +119,8 @@ export default function ResultsView({ result, jobId }) {
                       alt={name}
                       decoding="async"
                       className="max-h-[420px] w-full object-contain p-4"
-                      data-retried={jobId ? "" : undefined}
                       onError={(e) => {
                         const el = e.currentTarget;
-                        // Old jobs store flat URLs but files live in per-job
-                        // folders — retry the job-scoped path once.
-                        if (jobId && !el.dataset.retried) {
-                          el.dataset.retried = "1";
-                          const scoped = chartUrl(`/plots/${jobId}/${name}`);
-                          el.src = scoped;
-                          if (el.parentElement?.tagName === "A") el.parentElement.href = scoped;
-                          return;
-                        }
                         el.style.display = "none";
                         const href = el.parentElement?.href || url;
                         el.parentElement?.insertAdjacentHTML(

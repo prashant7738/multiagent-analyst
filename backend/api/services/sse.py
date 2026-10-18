@@ -13,6 +13,8 @@ import json
 import logging
 from typing import Any, AsyncIterator
 
+from fastapi.concurrency import run_in_threadpool
+
 from api.config import get_settings
 from api.services.job_manager import JobManager
 from api.utils.serialization import json_safe
@@ -39,7 +41,7 @@ async def event_stream(manager: JobManager, job_id: str) -> AsyncIterator[bytes]
     keepalives prevent idle proxies from closing the connection.
     """
     settings = get_settings()
-    job = manager.get_job(job_id)
+    job = await run_in_threadpool(manager.get_job, job_id)
     if job is None:
         yield format_sse({"event": "error", "message": f"Unknown job_id: {job_id}"}).encode("utf-8")
         return

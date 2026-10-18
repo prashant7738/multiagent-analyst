@@ -1,7 +1,9 @@
 """CORS configuration for the React/Vite frontend.
 
-Origins are environment-driven (``API_CORS_ORIGINS``). The default of ``*`` is
-convenient for local development; set explicit origins in production.
+Origins come from ``API_CORS_ORIGINS`` (comma-separated). Development defaults to
+the local Vite/preview ports; production refuses a wildcard (see ``api.config``).
+Authentication uses a bearer token in the ``Authorization`` header — never
+cookies — so credentialed cross-origin requests are deliberately not allowed.
 """
 
 from __future__ import annotations
@@ -11,19 +13,20 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from api.config import get_settings
 
+ALLOWED_METHODS = ["GET", "HEAD", "POST", "PUT", "DELETE", "OPTIONS"]
+ALLOWED_HEADERS = ["Authorization", "Content-Type"]
+
 
 def configure_cors(app: FastAPI) -> None:
     """Attach the CORS middleware using configured origins."""
     settings = get_settings()
-    allow_all = "*" in settings.cors_origins
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"] if allow_all else settings.cors_origins,
-        # Credentials cannot be combined with a wildcard origin per the spec.
-        allow_credentials=not allow_all,
-        allow_methods=["*"],
-        allow_headers=["*"],
-        # SSE clients read custom headers; expose what may be useful.
-        expose_headers=["Content-Type", "Cache-Control"],
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=ALLOWED_METHODS,
+        allow_headers=ALLOWED_HEADERS,
+        expose_headers=["Content-Type", "Cache-Control", "Retry-After"],
+        max_age=600,
     )

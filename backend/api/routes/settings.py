@@ -19,7 +19,7 @@ from api.models.schemas import (
 )
 from api.routes.auth import get_current_user
 from api.routes.health import _check_openai_health
-from api.services.user_settings_store import PostgresUserSettingsStore
+from api.services.user_settings_store import PostgresUserSettingsStore, get_shared_user_settings_store
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
@@ -29,10 +29,8 @@ _FIELD_BY_PROVIDER = {"openai": "openai_api_key"}
 def get_user_settings_store(settings: Settings = Depends(get_settings)) -> PostgresUserSettingsStore:
     if not settings.database_url:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Database is not configured.")
-    return PostgresUserSettingsStore(
-        settings.database_url,
-        schema=settings.postgres_schema,
-        table=settings.postgres_user_settings_table,
+    return get_shared_user_settings_store(
+        settings.database_url, settings.postgres_schema, settings.postgres_user_settings_table
     )
 
 
@@ -51,7 +49,7 @@ def _status_response(keys: dict[str, str | None]) -> ApiKeysStatusResponse:
 
 
 @router.get("/api-keys", response_model=ApiKeysStatusResponse)
-async def get_api_keys(
+def get_api_keys(
     store: PostgresUserSettingsStore = Depends(get_user_settings_store),
     user: AuthUser = Depends(get_current_user),
 ) -> ApiKeysStatusResponse:
@@ -60,7 +58,7 @@ async def get_api_keys(
 
 
 @router.put("/api-keys", response_model=ApiKeysStatusResponse)
-async def update_api_keys(
+def update_api_keys(
     payload: ApiKeysUpdateRequest,
     store: PostgresUserSettingsStore = Depends(get_user_settings_store),
     user: AuthUser = Depends(get_current_user),
@@ -71,7 +69,7 @@ async def update_api_keys(
 
 
 @router.delete("/api-keys/{provider}", response_model=ApiKeysStatusResponse)
-async def delete_api_key(
+def delete_api_key(
     provider: str,
     store: PostgresUserSettingsStore = Depends(get_user_settings_store),
     user: AuthUser = Depends(get_current_user),
@@ -84,7 +82,7 @@ async def delete_api_key(
 
 
 @router.post("/api-keys/test", response_model=ApiKeyTestResponse)
-async def test_api_key(
+def test_api_key(
     payload: ApiKeyTestRequest,
     user: AuthUser = Depends(get_current_user),
 ) -> ApiKeyTestResponse:

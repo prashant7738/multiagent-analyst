@@ -8,6 +8,7 @@ process-wide key in ``api/config.py`` for that user's own jobs/chat/RAG only.
 from __future__ import annotations
 
 from contextlib import contextmanager
+from functools import lru_cache
 from typing import Any, Iterator
 
 import psycopg
@@ -117,3 +118,9 @@ class PostgresUserSettingsStore:
                     ).format(sql.Identifier(self.schema), sql.Identifier(self.table)),
                     payload,
                 )
+
+
+@lru_cache(maxsize=8)
+def get_shared_user_settings_store(dsn: str, schema: str, table: str) -> PostgresUserSettingsStore:
+    """Process-wide store so the schema check runs once, not on every request."""
+    return PostgresUserSettingsStore(dsn, schema=schema, table=table)

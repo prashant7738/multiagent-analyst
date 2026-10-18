@@ -52,6 +52,15 @@ load_dotenv(BACKEND_DIR / ".env")
 load_dotenv()  # also honor a repo-root .env if present
 
 
+_DEV_CORS_ORIGINS = (
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:4173",
+    "http://127.0.0.1:4173",
+    "http://localhost:3000",
+)
+
+
 def _get_bool(name: str, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None:
@@ -98,6 +107,11 @@ class Settings:
     def __init__(self) -> None:
         self.app_name: str = os.getenv("API_APP_NAME", "MultiAgent DataAnalyst API")
         self.version: str = os.getenv("API_VERSION", "1.0.0")
+
+        # "production" turns on fail-fast checks for settings that are only
+        # tolerable on a developer machine (CORS wildcard, on-disk encryption key).
+        self.environment: str = os.getenv("APP_ENV", "development").strip().lower()
+        self.is_production: bool = self.environment in {"production", "prod"}
 
         self.host: str = os.getenv("API_HOST", "0.0.0.0")
         self.port: int = _get_int("API_PORT", 8000)
@@ -157,13 +171,38 @@ class Settings:
         self.sse_poll_interval: float = float(os.getenv("API_SSE_POLL_INTERVAL", "0.15"))
         self.sse_keepalive_interval: float = float(os.getenv("API_SSE_KEEPALIVE", "15"))
 
+        # Login sessions: an idle timeout that slides on use, capped by an absolute lifetime.
+        self.session_idle_ttl_seconds: int = _get_int("AUTH_SESSION_IDLE_DAYS", 7) * 86400
+        self.session_max_ttl_seconds: int = _get_int("AUTH_SESSION_MAX_DAYS", 30) * 86400
+        # Credential-endpoint rate limits (per client IP and per account).
+        self.login_max_failures: int = _get_int("AUTH_LOGIN_MAX_FAILURES", 5)
+        self.login_window_seconds: int = _get_int("AUTH_LOGIN_WINDOW_SECONDS", 15 * 60)
+        self.signup_max_per_window: int = _get_int("AUTH_SIGNUP_MAX_PER_HOUR", 10)
+        self.signup_window_seconds: int = 60 * 60
+        # Honor X-Forwarded-For for the client IP — enable only behind a trusted proxy (Render, nginx).
+        self.trust_proxy_headers: bool = _get_bool("API_TRUST_PROXY", False)
+
         # Job retention / concurrency.
         self.max_concurrent_jobs: int = _get_int("API_MAX_CONCURRENT_JOBS", 4)
+        # Finished jobs stay in memory this long (they remain in the store and reload on demand).
         self.job_ttl_seconds: int = _get_int("API_JOB_TTL_SECONDS", 60 * 60)
+        # Analyses a single user may have queued or running at once, and how many may wait in
+        # the queue behind the running ones before new uploads are turned away.
+        self.max_active_jobs_per_user: int = _get_int("API_MAX_ACTIVE_JOBS_PER_USER", 2)
+        self.max_queued_jobs: int = _get_int("API_MAX_QUEUED_JOBS", 20)
+        # Delete finished analyses (record, upload, charts, embeddings) older than this many days. 0 = keep.
+        self.retention_days: int = _get_int("API_RETENTION_DAYS", 0)
+        self.janitor_interval_seconds: int = _get_int("API_JANITOR_INTERVAL_SECONDS", 600)
 
-        # CORS — comma-separated origins. "*" allows all (dev default).
-        origins = os.getenv("API_CORS_ORIGINS", "*")
-        self.cors_origins: list[str] = [o.strip() for o in origins.split(",") if o.strip()]
+        # CORS — comma-separated origins. Development defaults to the local Vite ports;
+        # production must name its frontend origin(s) explicitly (no wildcard).
+        origins = os.getenv("API_CORS_ORIGINS") or ",".join(_DEV_CORS_ORIGINS)
+        self.cors_origins: list[str] = [o.strip().rstrip("/") for o in origins.split(",") if o.strip()]
+        if self.is_production and (not os.getenv("API_CORS_ORIGINS") or "*" in self.cors_origins):
+            raise RuntimeError(
+                "API_CORS_ORIGINS must list the frontend origin(s) explicitly when APP_ENV=production "
+                "(a wildcard is not allowed)."
+            )
 
         self._ensure_dirs()
 

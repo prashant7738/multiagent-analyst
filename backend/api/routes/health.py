@@ -107,7 +107,7 @@ def _check_database_health() -> str:
 
 @router.get("/health", response_model=HealthResponse)
 @router.head("/health", response_model=HealthResponse)
-async def health(settings: Settings = Depends(get_settings)) -> HealthResponse:
+def health(settings: Settings = Depends(get_settings)) -> HealthResponse:
     """Liveness probe for the API layer plus LLM connectivity and RAG infra checks.
 
     Provider checks are cached for _HEALTH_CACHE_TTL_SECONDS — this endpoint is polled
@@ -145,7 +145,7 @@ def _saved_user_keys(settings: Settings, user: AuthUser | None) -> dict[str, str
 
 
 @router.post("/health/test-llm", response_model=HealthResponse)
-async def test_llm(
+def test_llm(
     settings: Settings = Depends(get_settings),
     user: AuthUser | None = Depends(get_optional_user),
 ) -> HealthResponse:

@@ -67,6 +67,7 @@ class PostgresJobStore:
                     "rag_sample_info JSONB NOT NULL DEFAULT '{{}}'::jsonb",
                     "rag_progress JSONB NOT NULL DEFAULT '{{}}'::jsonb",
                     "user_id TEXT",
+                    "analysis_config JSONB NOT NULL DEFAULT '{{}}'::jsonb",
                 ):
                     cur.execute(
                         sql.SQL("ALTER TABLE {}.{} ADD COLUMN IF NOT EXISTS " + column_def + ";").format(
@@ -74,8 +75,8 @@ class PostgresJobStore:
                         )
                     )
                 cur.execute(
-                    sql.SQL("CREATE INDEX IF NOT EXISTS {} ON {}.{} (user_id);").format(
-                        sql.Identifier(f"idx_{self.table}_user_id"),
+                    sql.SQL("CREATE INDEX IF NOT EXISTS {} ON {}.{} (user_id, created_at DESC);").format(
+                        sql.Identifier(f"idx_{self.table}_user_created"),
                         sql.Identifier(self.schema),
                         sql.Identifier(self.table),
                     )
@@ -94,6 +95,7 @@ class PostgresJobStore:
             "rag_sample_info": Jsonb(json_safe(record.get("rag_sample_info") or {})),
             "rag_progress": Jsonb(json_safe(record.get("rag_progress") or {})),
             "errors": Jsonb(json_safe(record.get("errors") or [])),
+            "analysis_config": Jsonb(json_safe(record.get("analysis_config") or {})),
         }
 
         with self._connect() as conn:
@@ -102,14 +104,15 @@ class PostgresJobStore:
                     sql.SQL(
                         """
                         INSERT INTO {}.{}
-                        (job_id, user_id, filename, csv_path, status, progress, events, state, result, chat_history,
+                        (job_id, user_id, filename, csv_path, analysis_config, status, progress, events, state, result, chat_history,
                          rag_status, rag_error, rag_built_at, rag_sample_info, rag_progress, errors, error, created_at, updated_at, finished)
-                        VALUES (%(job_id)s, %(user_id)s, %(filename)s, %(csv_path)s, %(status)s, %(progress)s, %(events)s, %(state)s, %(result)s, %(chat_history)s,
+                        VALUES (%(job_id)s, %(user_id)s, %(filename)s, %(csv_path)s, %(analysis_config)s, %(status)s, %(progress)s, %(events)s, %(state)s, %(result)s, %(chat_history)s,
                                 %(rag_status)s, %(rag_error)s, %(rag_built_at)s, %(rag_sample_info)s, %(rag_progress)s, %(errors)s, %(error)s, %(created_at)s, %(updated_at)s, %(finished)s)
                         ON CONFLICT (job_id) DO UPDATE SET
                             user_id = EXCLUDED.user_id,
                             filename = EXCLUDED.filename,
                             csv_path = EXCLUDED.csv_path,
+                            analysis_config = EXCLUDED.analysis_config,
                             status = EXCLUDED.status,
                             progress = EXCLUDED.progress,
                             events = EXCLUDED.events,
@@ -143,6 +146,76 @@ class PostgresJobStore:
                 )
                 row = cur.fetchone()
         return dict(row) if row else None
+
+    # Columns holding JSON documents; everything else is a plain scalar.
+    _JSON_COLUMNS = frozenset(
+        {"progress", "events", "state", "result", "chat_history", "rag_sample_info",
+         "rag_progress", "errors", "analysis_config"}
+    )
+    _UPDATABLE_COLUMNS = _JSON_COLUMNS | frozenset(
+        {"status", "error", "finished", "updated_at", "rag_status", "rag_error", "rag_built_at", "csv_path"}
+    )
+    # Everything a history listing needs; deliberately excludes state/result/events/chat_history.
+    _SUMMARY_COLUMNS = (
+        "job_id", "user_id", "filename", "csv_path", "analysis_config", "status", "progress",
+        "rag_status", "rag_error", "rag_built_at", "rag_sample_info", "rag_progress",
+        "error", "created_at", "updated_at", "finished",
+    )
+
+    def update_job_fields(self, job_id: str, fields: dict[str, Any]) -> None:
+        """Update only the given columns, so small changes never rewrite state/result."""
+        unknown = set(fields) - self._UPDATABLE_COLUMNS
+        if unknown:
+            raise ValueError(f"Unsupported job columns: {sorted(unknown)}")
+        if not fields:
+            return
+        self._ensure_schema()
+        assignments = sql.SQL(", ").join(
+            sql.SQL("{} = %s").format(sql.Identifier(column)) for column in fields
+        )
+        values = [
+            Jsonb(json_safe(value)) if column in self._JSON_COLUMNS and value is not None else value
+            for column, value in fields.items()
+        ]
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    sql.SQL("UPDATE {}.{} SET {} WHERE job_id = %s;").format(
+                        sql.Identifier(self.schema), sql.Identifier(self.table), assignments
+                    ),
+                    (*values, job_id),
+                )
+
+    def append_job_event(self, job_id: str, event: dict[str, Any], progress: dict[str, Any], updated_at: Any) -> None:
+        """Append one event with a JSONB concat instead of rewriting the whole log."""
+        self._ensure_schema()
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    sql.SQL(
+                        "UPDATE {}.{} SET events = events || %s, progress = %s, updated_at = %s WHERE job_id = %s;"
+                    ).format(sql.Identifier(self.schema), sql.Identifier(self.table)),
+                    (Jsonb([json_safe(event)]), Jsonb(json_safe(progress)), updated_at, job_id),
+                )
+
+    def list_job_summaries(self, user_id: str | None = None) -> list[dict[str, Any]]:
+        """Lightweight listing rows (no state/result/events/chat), optionally for one owner."""
+        self._ensure_schema()
+        query = sql.SQL("SELECT {} FROM {}.{}").format(
+            sql.SQL(", ").join(sql.Identifier(c) for c in self._SUMMARY_COLUMNS),
+            sql.Identifier(self.schema),
+            sql.Identifier(self.table),
+        )
+        params: tuple[Any, ...] = ()
+        if user_id is not None:
+            query += sql.SQL(" WHERE user_id = %s")
+            params = (user_id,)
+        query += sql.SQL(" ORDER BY created_at DESC;")
+        with self._connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(query, params)
+                rows = cur.fetchall()
+        return [dict(row) for row in rows]
 
     def list_jobs(self) -> list[dict[str, Any]]:
         self._ensure_schema()
@@ -182,7 +255,7 @@ class PostgresJobStore:
                             rag_progress = '{{"phase":"preparing","embedded":0,"total":0}}'::jsonb,
                             updated_at = now()
                         WHERE job_id = %s AND rag_status NOT IN ('building', 'ready')
-                        RETURNING *;
+                        RETURNING job_id, rag_status, rag_error, rag_progress, updated_at;
                         """
                     ).format(sql.Identifier(self.schema), sql.Identifier(self.table)),
                     (job_id,),

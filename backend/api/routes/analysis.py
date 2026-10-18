@@ -161,10 +161,12 @@ async def analyze(
         await _persist_upload(file, dest, settings.max_upload_bytes)
     except HTTPException:
         await run_in_threadpool(manager.fail, job.job_id, "Upload rejected.")
+        await run_in_threadpool(manager.mark_finished, job.job_id)
         raise
     except Exception as exc:  # noqa: BLE001
         logger.exception("Failed to persist upload for job %s", job.job_id)
         await run_in_threadpool(manager.fail, job.job_id, "Failed to store the uploaded file.")
+        await run_in_threadpool(manager.mark_finished, job.job_id)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to store the uploaded file.",

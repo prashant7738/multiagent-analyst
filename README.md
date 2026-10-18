@@ -186,6 +186,15 @@ The backend is environment-driven. Typical local configuration includes:
 
 Keep secrets in environment variables and never commit `.env` files or API keys.
 
+### Security and operations
+
+- **Production mode:** set `APP_ENV=production`. The API then refuses to start without `APP_ENCRYPTION_KEY` (encrypts users' saved API keys at rest) and without an explicit `API_CORS_ORIGINS` (no wildcard).
+- **Sessions:** bearer tokens are stored only as a SHA-256 hash, expire after `AUTH_SESSION_IDLE_DAYS` idle days (sliding, capped by `AUTH_SESSION_MAX_DAYS`), and are accepted only in the `Authorization` header — never in a URL. Passwords use scrypt; legacy hashes upgrade on next login.
+- **Brute force:** login is limited per IP and per account (`AUTH_LOGIN_MAX_FAILURES` per `AUTH_LOGIN_WINDOW_SECONDS`), signup per IP. Set `API_TRUST_PROXY=true` only behind a trusted proxy so `X-Forwarded-For` is honored.
+- **Streams and charts:** `EventSource` and `<img>` can't send headers, so the API issues short-lived signed tickets: `POST /api/analyze/{job_id}/ticket` for the SSE stream, and signed `/plots/...?sig=` URLs embedded in result/chat responses.
+- **Capacity:** at most `API_MAX_CONCURRENT_JOBS` analyses run at once; extra uploads wait in a queue of up to `API_MAX_QUEUED_JOBS`, and each user may have `API_MAX_ACTIVE_JOBS_PER_USER` in flight. A background janitor evicts finished jobs from memory (`API_JOB_TTL_SECONDS`), fails jobs orphaned by a restart, purges expired sessions, and optionally deletes analyses older than `API_RETENTION_DAYS`. The job store assumes a single backend instance.
+- **Errors:** clients receive a friendly message plus a reference ID; tracebacks stay in the server log.
+
 ## Testing
 
 Run the backend tests from the backend directory:

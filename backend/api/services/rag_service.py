@@ -641,9 +641,10 @@ def start_rag_build(manager: "JobManager", job: "Job", api_key_overrides: dict[s
         return False
 
     def _run() -> None:
-        from api.services.request_context import set_api_key_overrides
+        from api.services.request_context import set_api_key_overrides, set_current_user_id
 
         set_api_key_overrides(api_key_overrides)
+        set_current_user_id(job.user_id)
         try:
             sample_info = build_rag_index(job)
             manager.set_rag_status(job.job_id, "ready", sample_info=sample_info)

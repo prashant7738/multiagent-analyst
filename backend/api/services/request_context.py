@@ -26,3 +26,16 @@ def set_api_key_overrides(overrides: dict[str, str] | None) -> None:
 
 def get_api_key_override(provider: str) -> str | None:
     return _overrides.get().get(provider)
+
+
+# Who the current LLM calls are made for, so spend can be attributed to them.
+# Same re-set-in-every-new-thread rule as the key overrides above.
+_user_id: "contextvars.ContextVar[str | None]" = contextvars.ContextVar("llm_user_id", default=None)
+
+
+def set_current_user_id(user_id: str | None) -> None:
+    _user_id.set(user_id or None)
+
+
+def get_current_user_id() -> str | None:
+    return _user_id.get()

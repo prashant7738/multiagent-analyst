@@ -25,6 +25,7 @@ from openai import (
 
 from agents.key_indicator import record as record_key_use
 from api.services.request_context import get_api_key_override
+from api.services.usage_budget import check_budget, record_usage
 
 # Module constants below are read at import time, so load backend/.env first.
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
@@ -153,14 +154,25 @@ def _create_completion(client: OpenAI, *, system_prompt: str, user_content: str,
     raise RuntimeError("OpenAI request kept being rejected after dropping unsupported parameters")
 
 
+def _record_spend(model: str, response) -> None:
+    usage = getattr(response, "usage", None)
+    record_usage(
+        model,
+        getattr(usage, "prompt_tokens", 0) or 0,
+        getattr(usage, "completion_tokens", 0) or 0,
+    )
+
+
 def chat_json(*, system_prompt: str, user_content: str, max_tokens: int,
               temperature: float | None = 0.2, agent_label: str = "LLM",
               purpose: str = "") -> dict:
     """Ask the model for a JSON object and return it parsed.
 
     Raises ``json.JSONDecodeError`` when the reply isn't parseable (callers
-    use that to retry with smaller batches) and any API error otherwise.
+    use that to retry with smaller batches), ``BudgetExceededError`` when a
+    spend cap is reached, and any API error otherwise.
     """
+    check_budget()
     response = _create_completion(
         get_openai_client(), system_prompt=system_prompt, user_content=user_content,
         max_tokens=max_tokens, temperature=temperature, json_mode=True,
@@ -169,6 +181,7 @@ def chat_json(*, system_prompt: str, user_content: str, max_tokens: int,
         agent_label, "OpenAI", key=get_openai_key(),
         purpose=purpose or "LLM call", model=OPENAI_MODEL,
     )
+    _record_spend(OPENAI_MODEL, response)
     choice = response.choices[0]
     raw_text = (choice.message.content or "").strip()
     try:
@@ -184,9 +197,11 @@ def embed_batch(texts: list[str], agent_label: str = "RAG", purpose: str = "embe
     kwargs: dict = {"model": OPENAI_EMBEDDING_MODEL, "input": texts}
     if OPENAI_EMBEDDING_MODEL.startswith("text-embedding-3"):
         kwargs["dimensions"] = OPENAI_EMBEDDING_DIM
+    check_budget()
     response = get_openai_client().embeddings.create(**kwargs)
     record_key_use(
         agent_label, "OpenAI", key=get_openai_key(),
         purpose=purpose, model=OPENAI_EMBEDDING_MODEL,
     )
+    _record_spend(OPENAI_EMBEDDING_MODEL, response)
     return [item.embedding for item in sorted(response.data, key=lambda d: d.index)]

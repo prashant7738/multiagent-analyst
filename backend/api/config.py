@@ -66,6 +66,13 @@ def _get_int(name: str, default: int) -> int:
         return default
 
 
+def _get_float(name: str, default: float) -> float:
+    try:
+        return float(os.getenv(name, str(default)))
+    except (TypeError, ValueError):
+        return default
+
+
 def _build_database_url() -> str | None:
     raw = os.getenv("DATABASE_URL")
     if raw:
@@ -123,6 +130,17 @@ class Settings:
         # treated as dead (e.g. the host spun the process down mid-build) and
         # reset so the next chat turn can retry it.
         self.rag_build_timeout_seconds: int = _get_int("RAG_BUILD_TIMEOUT_SECONDS", 900)
+
+        # LLM spend caps (USD, UTC calendar periods) applied to calls made with the
+        # shared OPENAI_API_KEY. 0 or negative disables a cap.
+        self.llm_user_monthly_budget_usd: float = _get_float("LLM_USER_MONTHLY_BUDGET_USD", 1.0)
+        self.llm_global_daily_budget_usd: float = _get_float("LLM_GLOBAL_DAILY_BUDGET_USD", 1.0)
+        self.postgres_llm_usage_table: str = os.getenv("POSTGRES_LLM_USAGE_TABLE", "llm_usage")
+        # USD per 1M tokens, used to turn API token counts into a cost estimate.
+        # Override these to match the model set in OPENAI_MODEL.
+        self.llm_price_input_per_1m: float = _get_float("LLM_PRICE_INPUT_PER_1M", 1.0)
+        self.llm_price_output_per_1m: float = _get_float("LLM_PRICE_OUTPUT_PER_1M", 4.0)
+        self.llm_price_embedding_per_1m: float = _get_float("LLM_PRICE_EMBEDDING_PER_1M", 0.02)
 
         # Filesystem layout (all absolute, derived from backend/).
         self.backend_dir: Path = BACKEND_DIR

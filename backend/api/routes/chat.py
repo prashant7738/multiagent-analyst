@@ -12,7 +12,8 @@ from api.routes.auth import get_current_user
 from api.routes.settings import get_user_settings_store
 from api.services.chat_service import ask_question, build_fallback_chat_response
 from api.services.job_manager import JobManager, get_job_manager
-from api.services.request_context import set_api_key_overrides
+from api.services.request_context import set_api_key_overrides, set_current_user_id
+from api.services.usage_budget import BudgetExceededError, check_budget
 
 logger = logging.getLogger("api.chat")
 
@@ -81,6 +82,12 @@ async def ask_dataset_question(
             set_api_key_overrides({"openai": keys.get("openai_api_key") or ""})
         except Exception:  # noqa: BLE001 — fall back to the shared/env keys
             logger.exception("Failed to load per-user API keys for %s; using shared keys.", user.user_id)
+
+    set_current_user_id(user.user_id)
+    try:
+        check_budget()
+    except BudgetExceededError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
 
     try:
         outcome = ask_question(manager, job, payload.question)

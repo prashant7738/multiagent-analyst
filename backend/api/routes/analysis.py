@@ -17,6 +17,7 @@ from api.services.job_manager import JobManager, get_job_manager
 from api.services.pipeline_runner import start_pipeline_job
 from api.services.result_builder import build_result
 from api.services.sse import event_stream
+from api.services.usage_budget import BudgetExceededError, check_budget
 from api.utils.response import success
 
 
@@ -110,6 +111,12 @@ async def analyze(
     _validate_upload(file, settings)
     runtime_config = _parse_analysis_config(preprocessing_profile, analysis_config)
 
+    api_key_overrides = _api_key_overrides_for(user, settings)
+    try:
+        check_budget(user.user_id, using_own_key=bool(api_key_overrides.get("openai")))
+    except BudgetExceededError as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+
     job = manager.create_job(filename=file.filename, analysis_config=runtime_config, user_id=user.user_id)
     dest = settings.uploads_dir / f"{job.job_id}.csv"
 
@@ -127,7 +134,6 @@ async def analyze(
         ) from exc
 
     job.csv_path = str(dest)
-    api_key_overrides = _api_key_overrides_for(user, settings)
     start_pipeline_job(manager, job.job_id, str(dest), runtime_config, api_key_overrides=api_key_overrides)
 
     logger.info("Accepted job %s (file=%s)", job.job_id, file.filename)

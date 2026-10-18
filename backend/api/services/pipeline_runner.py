@@ -25,7 +25,7 @@ from typing import Any
 # Importing config first bootstraps sys.path + cwd so the pipeline/agents import.
 from api.config import get_settings
 from api.services.job_manager import JobManager
-from api.services.request_context import set_api_key_overrides
+from api.services.request_context import set_api_key_overrides, set_current_user_id
 from api.services.result_builder import build_result
 from api.utils.serialization import EXCLUDED_HEAVY_STATE_KEYS
 
@@ -200,6 +200,8 @@ def _run(
     contextvar propagation from the request that launched it.
     """
     set_api_key_overrides(api_key_overrides)
+    owner = manager.get_job(job_id)
+    set_current_user_id(owner.user_id if owner else None)
     emitter = _MilestoneEmitter(manager, job_id)
 
     def _emit_cancelled() -> None:

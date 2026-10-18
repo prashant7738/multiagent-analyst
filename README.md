@@ -178,6 +178,7 @@ The pipeline writes cleaned data, analysis artifacts, charts, audit information,
 The backend is environment-driven. Typical local configuration includes:
 
 - An OpenAI API key (`OPENAI_API_KEY` in `backend/.env`; optional `OPENAI_MODEL`, default `gpt-6-luna`).
+- LLM spend caps on the shared key: `LLM_USER_MONTHLY_BUDGET_USD` (default `1.0` per user per month) and `LLM_GLOBAL_DAILY_BUDGET_USD` (default `1.0` across all users per day), both UTC. Cost is estimated from token counts using `LLM_PRICE_INPUT_PER_1M`, `LLM_PRICE_OUTPUT_PER_1M` and `LLM_PRICE_EMBEDDING_PER_1M`, so set those to your model's real prices. Users who supply their own key are exempt.
 - API host, port, reload, and logging settings.
 - Upload directory, maximum upload size, and allowed file extensions.
 - Optional database URL for persistence and user settings.

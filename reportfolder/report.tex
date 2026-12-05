@@ -1190,7 +1190,7 @@ These checks are hard rules with no LLM involvement:
 \kappa = \frac{p_o - p_e}{1 - p_e}, \quad p_o = \text{observed agreement}, \quad p_e = \sum_{k} \hat p^A_k \hat p^B_k
 \label{eq:cohen-kappa}
 \end{equation}
-where $\hat p^A_k$ and $\hat p^B_k$ are the proportions of each category assigned by raters A and B. The threshold is \texttt{MIN\_ACCEPTABLE\_KAPPA} = 0.4 ("fair", Landis \& Koch \cite{landis1977}).
+where $\hat p^A_k$ and $\hat p^B_k$ are the proportions of each category assigned by raters A and B. The system uses \texttt{MIN\_ACCEPTABLE\_KAPPA} = 0.4 as its configured acceptance threshold.
 
 \subsection{Scoring and Gating}
 The overall validation score is:
@@ -1778,8 +1778,6 @@ Below is a representative run summary produced by the pipeline diagnostics:
 \bibitem{shazeer2020swiglu} N. Shazeer, ``GLU Variants Improve Transformer,'' arXiv preprint arXiv:2002.05202, 2020.
 
 \bibitem{zhang2019rmsnorm} B. Zhang and R. Sennrich, ``Root Mean Square Layer Normalization,'' in \textit{Advances in Neural Information Processing Systems}, 2019.
-
-\bibitem{landis1977} J. R. Landis and G. G. Koch, ``The Measurement of Observer Agreement for Categorical Data,'' \textit{Biometrics}, vol. 33, no. 1, pp. 159--174, 1977.
 
 \end{thebibliography}
 

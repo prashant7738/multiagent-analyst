@@ -182,7 +182,7 @@
 			Kathmandu, Nepal
 			
 			\vfill
-			August, 2026
+			December, 2026
 		\end{spacing}
 	\end{center}
 	\restoregeometry
@@ -230,7 +230,7 @@
 			Er. Rajad Shakya
 			
 			\vfill
-			August, 2026
+			December, 2026
 		\end{spacing}
 	\end{center}
 	\restoregeometry
@@ -256,7 +256,7 @@ Sushil Bhatta (THA080BCT048) & \rule{5cm}{0.4pt} \\
 \end{tabular}
 
 \vspace{1em}
-\noindent \textbf{Date:} August, 2026
+\noindent \textbf{Date:} December, 2026
 
 \clearpage
 
@@ -292,7 +292,7 @@ Er. Umesh Kanta Ghimire\\
 Department of Electronics and Computer Engineering, Thapathali Campus
 
 \vspace{1em}
-\noindent August, 2026
+\noindent December, 2026
 
 \clearpage
 
@@ -327,7 +327,7 @@ Santosh Khadka (THA080BCT039)\\
 Sushil Bhatta (THA080BCT048)
 
 \vspace{1em}
-\hfill August, 2026
+\hfill December, 2026
 \end{small}
 
 \clearpage
@@ -429,24 +429,24 @@ Many organizations collect sales records, transaction logs, expense sheets and c
 The workflow faces the following problems.
 
 \begin{enumerate}
-	\item \textbf{Manual workflows:} Skilled staff can spend days or weeks cleaning data, calculating metrics, preparing charts, and writing reports.
+	\item \textbf{Time inefficiency:}  Staffs can spend days or even weeks cleaning data and  calculating metrics, making charts and producing the final reports.
 
-	\item \textbf{Lack of standardization:} When analysts use different methods, their results can vary. That makes it harder to compare periods or verify findings.
+	\item \textbf{No standard method:} While data analysts use different methods, their results can vary. One can produce conflicting results to another which make it hard to compare results. 
 
-	\item \textbf{Limited accessibility:} People without analytics training often have to ask an analyst to answer questions that fall outside existing dashboards or reports. This creates a misleading information about the data leading to wrong business decisions
+	\item \textbf{Limited expertise:}People without knowledge in data analysis domain would have to ask expert to answer question related to the data which also may lead to wrong business decisions.
 
 \end{enumerate}
 
-So this project  propose a system that analyzes raw sales and financial CSV files automatically and produces validated reports with trends and recommendations that users can audit.
+So our project builds a system that analyzes raw sales and financial CSV files automatically without user intervention and produces  reports with trends and recommendations that users can utilize for decision making.
 
 \section{Objectives}
 
 We primary objectives for the project.
 
 \begin{enumerate}
-	\item Develop an autonomous multi-agent system that converts raw sales and financial data into professional analytical reports, trend summaries, and recommendations without manual coding through web interface.
+	\item To develop an multi-agent system with six agents that converts raw  data into professional reports, trend summaries, and recommendations without manual coding through web interface.
 
-	\item Make basic financial analytics and sales optimization accessible to small and medium businesses through a web interface that does not require coding
+	\item To make basic financial analytics and sales optimization accessible to small and medium businesses through a web interface that does not require coding
 \end{enumerate}
 
 \section{Scope and Applications}
@@ -474,7 +474,7 @@ We primary objectives for the project.
 \end{enumerate}
 
 \section{Report Organization}
-Report for our project follows the following order.Chapter 2 reviews BI platforms, AI-assisted analytics, automated visualization, and multi-agent frameworks, and describes the gap this project addresses. Chapter 3 covers requirements, feasibility, the dataset, and implementation status. Chapter 4 explains Qwen3-27B and the inference process. Chapters 5 and 6 describe the LangGraph pipeline, shared state, reliability tracking, and frontend and backend design, followed by the implementation of the six agents and web application. Chapter 7 presents the sample run, with tables, charts, and validation metrics. Chapters 8 and 9 cover future work and conclusions. The appendices contain technical details, cost estimates, the project timeline, and sample outputs.
+Report for our project follows the following order.Chapter 2 reviews BI platforms, AI-assisted analytics, automated visualization, and multi-agent frameworks, and describes the gap this project addresses. Chapter 3 here covers requirements, feasibility, the dataset, and implementation status. Chapter 4 describes about the model Qwen3-27B and the inference process involved in it. Chapters 5 and 6 describe the LangGraph pipeline, shared state, reliability tracking, and frontend and backend design, followed by the implementation of the six agents and web application. Chapter 7 presents the sample run, with tables, charts, and validation metrics. Finally, Chapters 8 and 9 cover future work and conclusions. The appendices contain technical details, cost estimates, the project timeline, and sample outputs.
 
 \chapter{LITERATURE REVIEW}
 
@@ -491,12 +491,12 @@ However changing the wording of a prompt can change the result. Many assistants 
 \section{Automated Data Visualization from Tabular/CSV Data}
 Data2Vis \cite{dibia2019} proposed a sequence-to-sequence model that translates datasets into Vega-Lite visualization specifications. VizML \cite{hu2019} learned visualization design choices from more than one million dataset-visualization pairs. Draco \cite{moritz2018} encoded design rules as logical constraints to recommend visual encodings. DeepEye \cite{luo2018} generated and ranked charts automatically.
 
-Choosing a chart can be part of the analysis itself. A CSV workflow needs to decide whether a bar chart, line chart, scatter plot, or another encoding fits the data. Our visualization agent makes that choice from the cleaned table and prepares the figures for the report.
+One of the major part of this data analysis is choosing the right chart. Each and every chart has its own characteristics. One can show trends over time , another could show the distribution or even the relationship between variables. Here on of our agent makes the choice from the cleaned data and prepares required visualization for the final report.
 
 \section{Agentic AI Frameworks and Multi-Agent Systems}
-LangGraph, CrewAI, and AutoGen let agents work together on tasks with several steps \cite{langchain2024, wu2023}. Each agent can take responsibility for one part of the work.
+A number of tools like LangGraph, CrewAI, and AutoGen lets agents work together on tasks with several steps allowing them to work in a coordinated manner in proper order to generate a final report \cite{langchain2024, wu2023}. Each agnet can take own responsibility from specific part of the work without needing to manage the entire workflow.
 
-LangGraph carries state across steps and supports conditional routing and checkpointing. AutoGen coordinates agents through conversation, and CrewAI assigns work through roles. These features support planning, coordination, and repeatable execution.
+LangGraph allows variour state across steps and supports conditional routing and checkpointing. AutoGen coordinates agents through conversation, and CrewAI assigns work through roles. These features enable coordinated collaboration between the agents.
 
 Wu et al. \cite{wu2023} show that structured conversations between agents can improve results on coding, mathematics, question answering, and decision support. This suggests that, when a task follows a defined workflow, specialists may perform better than a single general agent.
 
@@ -513,58 +513,58 @@ The remaining problem is how to make the entire workflow repeatable and reliable
 
 \section{Research Gap and Project Positioning}
 Few of the systems reviewed here run deterministic statistics and LLM reasoning in the same repeatable analytics workflow \cite{sun2024, wu2023} which produces the problem of hallicunation . Traditional BI asks users to prepare and interpret the data themselves \cite{dwivedi2023}. A natural-language interface can lower the entry barrier, but it does not guarantee that a run is structured, reproducible, or auditable \cite{liu2023chatgpt, maynez2020faithfulness}. Multi-agent frameworks can coordinate those steps, although published applications more often address software engineering and general reasoning \cite{wu2023, langchain2024}.
-We use LangGraph to coordinate agents for ingestion, preprocessing, analysis, visualization, validation, and reporting. The system computes statistics deterministically and uses LLMs to interpret columns and write explanations. We aim to make the process repeatable and accessible to schools, small businesses, and users without analytics training.
+We use LangGraph to coordinate agents for ingestion, preprocessing, analysis, visualization, validation, and reporting. The system computes statistics deterministically and uses LLMs to interpret columns and write explanations. We are targeting to make the process easy and accessible to various schools, small businesses, and users without technical knowledge on data analysis.
 
 \chapter{REQUIREMENT ANALYSIS}
 
 \section{Functional Requirements}
 \begin{itemize}
-		\item Upload or load a structured dataset.
-		\item Profile the dataset structure and missingness.
-		\item Infer semantic metadata for columns.
+		\item Upload or load dataset.
+		\item Make profile for  the dataset structure and missingness.
+		\item Provide semantic metadata for columns.
 		\item Preprocess and clean the data.
 		\item Generate statistical summaries and visualizations.
-		\item Validate the outputs before final reporting.
-		\item Produce a final executive report.
+		\item Validate the outputs mathematically before final output generation.
+		\item Produce a final usable report.
 \end{itemize}
 
 \section{Non-Functional Requirements}
 \begin{itemize}
-		\item Reproducible execution through shared state and deterministic processing.
+		\item Repeatable and reliable execution through shared state and deterministic processing of data.
 		\item Extensible agent-based design.
-		\item Graceful handling of missing data, invalid input, and validation failures.
+		\item Handling of missing data, invalid input, and validation failures.
 		\item Clear audit trail for preprocessing and validation decisions.
 \end{itemize}
 
-The pipeline must leave a record that users can inspect after a run. Each stage stores intermediate results in shared state and logs its main actions. The report generator also has to handle incomplete or imperfect inputs while preventing unchecked findings from reaching the report.
+The process must leave a record that users can inspect after a run. This helps to ensure reliability to the user. It also provides transparency and accountability. Each stage stores intermediate results in shared state through LangChain and logs in every steps. The report generator at last  also has to handle incomplete inputs while preventing uncheckedfindings from reaching the report.
 
 \section{Software Requirements}
-The system is built on a Python backend with a React frontend. Main software components include:
+This system is built on a Python backend with React on frontend for ease. Main compoentnts in this software includes:
 
 \begin{itemize}
-	\item \textbf{Python 3.12+}: Core programming language for the backend and agents.
-	\item \textbf{FastAPI}: Web framework for REST API endpoints and SSE streaming.
-	\item \textbf{LangGraph}: Orchestration framework for building the six-agent pipeline with conditional routing.
-	\item \textbf{Pandas, NumPy, SciPy, Scikit-learn}: Data manipulation, statistical analysis, and machine learning utilities.
-	\item \textbf{Matplotlib, ECharts}: Static and interactive chart generation.
+	\item \textbf{Python 3.12+}: Main programming language used for backend and agents.
+\item \textbf{FastAPI}: REST API framework for backend services.
+	\item \textbf{LangGraph}:  Framework for building the six-agent pipeline with conditional routing.
+	\item \textbf{Pandas, NumPy, SciPy, Scikit-learn}: Processing and analysis of tabular data
+	\item \textbf{Matplotlib, ECharts}: Generate visualization like graphs and charts
 	\item \textbf{Jinja2, WeasyPrint}: HTML templating and PDF rendering.
-	\item \textbf{PostgreSQL with pgvector}: Optional persistent storage for job data and RAG embeddings.
-	\item \textbf{React 19, Vite, TailwindCSS}: Frontend framework, build tool, and styling.
+	\item \textbf{PostgreSQL with pgvector}: Storage for job data and RAG embeddings.
+	\item \textbf{React 19, Vite, TailwindCSS}: Frontend framework, UI and UX
 \end{itemize}
 
 \section{Feasibility Study}
 
 \subsection{Technical Feasibility}
-The project uses open-source libraries for data processing and orchestration. Pandas and Scikit-learn handle the data, while LangGraph coordinates the pipeline. Groq and Gemini run inference remotely, so an ordinary cloud VM or an internet-connected local machine can run the application without a GPU. The React frontend runs in a browser which support cross-platform use.
+This project uses open-source libraries for data processing and analysis. Libraris like Pandas and Scikit-learn handle the data, while LangGraph coordinates the pipeline. Groq and Gemini helps to run inference remotely. The React frontend runs in a browser which support cross-platform use.
 
 \subsection{Operational Feasibility}
-Users upload a CSV file and receive a report in the browser. They can run the analysis themselves without writing code, learning statistical software, or relying on a specialist for each report. This system is mainly designed for self-service or self-use reducing the dependence on any type of analytical software that requires technical knowledge.
+User uploads a CSV file and receive a report in the browser. They can run the analysis themselves without writing code, learning statistical software, or relying on a specialist for each report. This system is mainly designed for self-service or self-use reducing the dependence on any type of analytical software that requires technical knowledge.
 
 \subsection{Economic Feasibility}
 LLM calls are the main variable cost. The system uses heuristic tags and deterministic fallbacks to limit those calls. Python, FastAPI, React, and PostgreSQL carry no software licensing fees. For small and medium organizations, we expect API charges to cost less than the labor needed to repeat the analysis manually.
 
 \section{Dataset Analysis}
-The platform accepts tabular CSV files with financial or sales data. We use the repository's \texttt{10000 Sales Records.csv} for validation and demonstration. It contains 10,000 rows and 14 columns of simulated global sales transactions. The columns are listed below.
+The platform accepts tabular CSV files with financial or sales data. We use the repository's \texttt{10000 Sales Records.csv} for validation and demonstration. It contains 10,000 rows and 14 columns of sales and transactions record. The columns for this data are listed below.
 
 \begin{itemize}
 	\item \texttt{Region}, \texttt{Country}: Geographic fields (categorical).
@@ -575,7 +575,7 @@ The platform accepts tabular CSV files with financial or sales data. We use the 
 	\item \texttt{Unit Price}, \texttt{Unit Cost}, \texttt{Total Revenue}, \texttt{Total Cost}, \texttt{Total Profit}: Monetary fields (currency).
 \end{itemize}
 
-The sample tests how the pipeline handles identifiers, dates, geographic fields, monetary amounts, and other categories. Agent 2 tags \texttt{Order ID} as an identifier, \texttt{Order Date} and \texttt{Ship Date} as datetime fields, \texttt{Region} and \texttt{Country} as geographic fields, and all five monetary columns as currency. The preprocessor checks financial ranges, extracts date features, one-hot encodes categories, and calculates metrics such as profit margin and revenue per unit.
+This sample tests how the pipeline handles fields like identifiers, dates, geographic fields, monetary amounts, and other categories. Here our Agent 2 tags \texttt{Order ID} as an identifier, \texttt{Order Date} and \texttt{Ship Date} as datetime fields, \texttt{Region} and \texttt{Country} as geographic fields, and all five monetary columns as currency. After which the preprocessor checks financial ranges, extracts date features, one-hot encodes categories, and calculates required metrics such as profit margin and revenue per unit required for the output.
 
 \section{Requirement Status}
 \begin{table}[H]
@@ -608,10 +608,10 @@ The semantic tagging stage where Agent 2 uses the Transformer model \texttt{qwen
 A large language model is a neural network that learns a probability distribution over language. Given the tokens it has seen so far, it estimates which token is likely to come next. Here, Agent 2 sends column metadata to the model and requires a JSON response that follows the schema blueprint.
 
 \subsection{Decoder-Only Transformer Architecture}
-Sequencial models like RNNs and LSTMs read tokens one step at a time, which slows training and makes distant relationships harder to learn. Transformers use a mechanism called self-attention to compare tokens in parallel \cite{vaswani2017} making it more efficient. The Qwen family uses a \emph{decoder-only} Transformer made of stacked, identical blocks. A causal mask lets the prediction at position $t$ attend only to positions $1$ to $t$. That constraint gives the model its left-to-right, one-token-at-a-time generation process.
+Sequencial models like RNNs and LSTMs read tokens one step at a time, which slows training and makes distant relationships harder to learn. Transformers use a mechanism called self-attention to compare tokens in parallel making it more efficient\cite{vaswani2017} . The Qwen family uses a \emph{decoder-only} Transformer made of stacked, identical blocks. A causal mask in transformer models only lets the prediction at position $t$ attend only to positions $1$ to $t$.It cannot see positions beyond this positions which are future tokens.
 
 \subsection{Tokenization and Embedding}
-The tokenizer splits text into subwords and assigns each one an integer from a vocabulary of size $V$. It looks up each integer in the learned embedding matrix $E \in \mathbb{R}^{V \times d}$ to obtain a dense vector, where $d$ is the model dimension.
+The tokenizer then splits text into small words or simply subwords and assigns each one of them an integer from a vocabulary of size $V$. It looks up each integer in the learned embedding matrix $E \in \mathbb{R}^{V \times d}$ to obtain a dense vector, where $d$ is the model dimension.
 \begin{equation}
 x = E(\text{token})
 \label{eq:embed}
@@ -632,7 +632,7 @@ The output of the final block for the last token is projected into $V$ logits, c
 P(y_i) = \frac{\exp(z_i)}{\sum_j \exp(z_j)}
 \label{eq:softmax}
 \end{equation}
-To generate text, the model predicts a token from the sequence so far, appends it, and repeats until a stopping condition is met. A low sampling temperature is used to make the output nearly deterministic which is very important because the next stage needs valid JSON in order to produce the result.
+In order to generate the text, the model predicts a token from the sequence so far, adds  it to previous one, and repeats until a stopping condition is met. A low sampling temperature is used to make the output nearly deterministic which is very important because the next stage needs valid JSON in order to produce the result.
 
 \begin{figure}[H]
 \centering
@@ -648,14 +648,13 @@ The Groq exposes \texttt{qwen/qwen3.6-27b} through an OpenAI-compatible REST API
 \subsection{Why the Groq API Is Used}
 The Groq API was selected over local inference runtimes for three reasons.
 
-\textbf{Inference speed.} LPU hardware is designed for the sequential, memory-bound nature of autoregressive decoding. Each forward pass generates one token, and the dominant cost is reading model weights from memory on every step. LPUs use on-chip SRAM instead of off-chip DRAM, reducing the memory bandwidth bottleneck. For a pipeline where Agent~2 may need to tag dozens of columns in one call, short round-trip times help keep overall pipeline latency acceptable.
+\textbf{Inference speed.} LPU hardware is specifically designed for the sequential, memory-bound nature of autoregressive decoding. Each forward pass produces one token . The main cost is to read model weights from memory at each step . LPUs use on-chip SRAM instead of off-chip DRAM to alleviate the memory bandwidth bottleneck. Short round trip times help keep overall pipeline latency acceptable, especially for a pipeline where Agent 2 may have to tag dozens of columns in a single call.
 
-\textbf{No local hardware requirement.} Running a multi-billion-parameter model locally demands tens of gigabytes of GPU VRAM. The Groq API allows the project to use an open-weight model without requiring a local GPU. This makes the system usable on standard laptops and cloud VMs.
+\textbf{No local hardware requirement.} A multi-billion parameter model requires tens of gigabytes of GPU VRAM to run locally. The Groq API enables the project to use an open-weight model without requiring a local GPU. This allows the system to operate on standard laptops and cloud VMs.
 
-\textbf{Simplicity and cost control.} The API follows the same chat-completion contract as the OpenAI SDK. Agent-2 constructs a system prompt and a user message, sends a single HTTP POST request, and receives a JSON response. The official Python client (\texttt{groq}) handles authentication and retries. Usage-based pricing avoids fixed model-hosting infrastructure costs. Agent~2 sends only column metadata and three sample values rather than full table rows, which limits prompt size by design.
-
+\textbf{Simplicity and cost control.} The API follows to the same chat-completion contract as the OpenAI SDK. Agent-2 creates a system prompt and a user message, issues an HTTP POST request and gets a JSON response. The official Python client (\texttt{groq}) implements authentication and retry attempts. Usage-based pricing removes the cost of fixed model hosting infrastructure. Agent~2 sends only column metadata and three sample values, intentionally limiting prompt size, rather than full table rows.
 \subsection{The Qwen3-27B Model}
-\texttt{qwen/qwen3.6-27b} is a multi-billion-parameter decoder-only Transformer released by the Qwen team. Its architecture follows the design described in Section~4.1 with several refinements that improve efficiency and long-context handling.
+\texttt{qwen/qwen3.6-27b} is a multi-billion-parameter decoder-only Transformer released by the Qwen Team. Its architecture is similar to the design described in Section-4.1 alnog with some improvements which allows long sequence handling.
 
 \textbf{Grouped-Query Attention (GQA).} Standard multi-head attention stores one key-value head per query head. Grouped-Query Attention partitions the query heads into groups that share a single key-value head. Formally, if there are $H$ query heads organized into $G$ groups ($G < H$), the attention for query head $h$ in group $g$ is:
 \begin{equation}
@@ -669,66 +668,66 @@ where $K_g$ and $V_g$ are the shared key and value matrices for group $g$ \cite{
 \tilde{q}_m = q_m \cdot e^{i m \theta}, \quad \tilde{k}_n = k_n \cdot e^{i n \theta}
 \label{eq:rope}
 \end{equation}
-After rotation, the dot product $\tilde{q}_m^{\top}\tilde{k}_n$ depends only on the relative position $m-n$. The model can therefore use the distance between tokens in its attention calculation \cite{su2021rope}. RoPE generalizes more readily to prompt lengths outside the training range than learned absolute embeddings.
+After rotation, the dot product $\tilde{q}_m^{\top}\tilde{k}_n$ depends only on the relative position $m-n$. The model can therefore use the distance between tokens in its attention calculation \cite{su2021rope}. RoPE is more flexible for prompt lengths outside the training range than learned absolute embeddings.
 
 \textbf{SwiGLU feed-forward blocks.} Each Transformer block contains a position-wise feed-forward network. Qwen replaces the standard ReLU activation with SwiGLU:
 \begin{equation}
 \text{FFN}(x) = \left(\text{Swish}(xW_1) \odot xW_2\right) W_3
 \label{eq:swiglu}
 \end{equation}
-where $\text{Swish}(x) = x \cdot \sigma(x)$ is a smooth gating function, $\odot$ is element-wise multiplication, and $W_1, W_2, W_3$ are learned weight matrices \cite{shazeer2020swiglu}. The gating mechanism allows the network to suppress irrelevant dimensions adaptively, which empirically improves output quality over ReLU at the same parameter count.
+where $\text{Swish}(x) = x \cdot \sigma(x)$ is a smooth gating function, $\odot$ is element-wise multiplication, and $W_1, W_2, W_3$ are learned weight matrices \cite{shazeer2020swiglu}. The gating mechanism allows the network to  discard irrelevant dimensions, which is shown to improve output quality compared to ReLU, while keeping the same number of parameters.
 
 \textbf{RMS Layer Normalization.} Qwen uses Root Mean Square Layer Normalization (RMSNorm) instead of the standard LayerNorm:
 \begin{equation}
 \text{RMSNorm}(x) = \frac{x}{\text{RMS}(x)} \cdot \gamma, \quad \text{RMS}(x) = \sqrt{\frac{1}{d}\sum_{i=1}^{d} x_i^2}
 \label{eq:rmsnorm}
 \end{equation}
-LayerNorm centers its input on the mean before scaling. RMSNorm skips centering \cite{zhang2019rmsnorm}. Downstream weight matrices often make centering redundant, so RMSNorm can provide similar training stability at lower computational cost.
+LayerNorm centers its input on the mean before scaling. RMSNorm instead of centering the input on the mean before scaling, skips centering \cite{zhang2019rmsnorm}. Further, in many cases, the downstream layers’ weight matrices will naturally center data. As a result, RMSNorm can be used as a more computationally efficient alternative to achieve comparable training behaviours.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.9\textwidth,height=0.82\textheight,keepaspectratio]{qwen3_architecture.png}
-\caption{Qwen3-style decoder-only Transformer with GQA, RoPE, SwiGLU, and RMSNorm}
+\includegraphics[width=0.9\textwidth,height=0.82\textheight,keepaspectratio]{Qwen3-27B_Model_Architecture_text_a051b1c6_2K.jpg}
+\caption{Qwen3 Decoder-only Transformer }
 \label{fig:llm-transformer-architecture}
 \end{figure}
 
 \subsection{Agent~2 API Call and Prompt Processing}
-Agent~2 calls the Groq API exactly once per tagging request (or per batch for wide schemas). The call flow is as follows.
+Agent~2 calls the Groq API exactly once for each tagging request (or per batch for wide range of columns). The call flow is as follows.
 
 \begin{enumerate}
-	\item \textbf{Prompt construction.} \texttt{\_build\_llm\_prompt} assembles a \emph{system} message that specifies the required JSON schema format and valid tag values, and a \emph{user} message containing, for each column: the column name, the heuristically inferred type, the missing-value rate, and the first three sample values. This keeps the prompt limited to schema evidence rather than full table rows.
-  \item \textbf{API request.} The Groq Python client sends a \texttt{chat.completions.create} request with \texttt{model="qwen/qwen3.6-27b"} and \texttt{temperature=0.1}, \texttt{reasoning\_effort="none"}. A temperature close to zero makes the softmax distribution (Equation~\ref{eq:softmax}) sharply peaked, so the model consistently selects the highest-probability token rather than sampling freely. This near-determinism is important because the output must be strictly parseable JSON.
+	\item \textbf{Prompt construction.} \texttt{\_build\_llm\_prompt} formats a \emph{system} message that specifies the required JSON schema format and valid tag values, and a \emph{user} message containing, for each column: the column name, the heuristically inferred type, the missing-value rate, and the first three sample values. This keeps the prompt limited to schema evidence rather than full table rows.
+  \item \textbf{API request.} The Groq  client sends a \texttt{chat.completions.create} request with \texttt{model="qwen/qwen3.6-27b"} and \texttt{temperature=0.1}, \texttt{reasoning\_effort="none"}. Keeping a temperature close to zero makes the softmax distribution (Equation~\ref{eq:softmax}) sharply peaked, so the model consistently selects the highest-probability token rather than sampling freely.This provides the deterministic behaviour to the output to make it consistent.
   \item \textbf{Prompt processing.} On Groq's LPU cluster the prompt tokens are tokenized and embedded (Equation~\ref{eq:embed}), then passed through the decoder blocks of Qwen3-27B. Inside each block, GQA (Equation~\ref{eq:gqa}) computes position-aware attention using RoPE (Equation~\ref{eq:rope}), and the SwiGLU FFN (Equation~\ref{eq:swiglu}) applies non-linear gating. RMSNorm (Equation~\ref{eq:rmsnorm}) stabilizes each sub-layer. The final block projects to logits over the vocabulary and applies softmax to produce the next-token distribution.
-  \item \textbf{KV cache and autoregressive generation.} After the prompt is processed, the key and value tensors for every prompt token are cached. Each subsequent output token is generated by running only the new token through the network, attending to the cached values. This KV-cache mechanism makes generation fast even for long prompts.
-	\item \textbf{Gemini failover.} If the Groq call fails or returns an unparseable response, the system automatically falls back to Google Gemini (\texttt{gemini-flash-latest}, then \texttt{gemini-3.6-flash}, \texttt{gemini-3.5-flash}, \texttt{gemini-2.5-flash}) through \texttt{\_call\_gemini\_json\_with\_failover}. If all LLM providers fail, \texttt{\_fallback\_blueprint} constructs a conservative schema from the locally sniffed types, so the pipeline still has a usable blueprint.
+  \item \textbf{KV cache and autoregressive generation.} After the prompt is processed, the key and value tensors for every prompt token are cached. Each sequential output token is generated by running only the new token through the network, attending to the cached values. This way, KV-cache mechanism makes generation fast even for long prompts.
+	\item \textbf{Gemini failover.} If the Groq call fails or returns an invalid response, the system automatically falls back to Google Gemini (\texttt{gemini-flash-latest}, then \texttt{gemini-3.6-flash}, \texttt{gemini-3.5-flash}, \texttt{gemini-2.5-flash}) through \texttt{\_call\_gemini\_json\_with\_failover}. If all LLM providers fail, \texttt{\_fallback\_blueprint} constructs a conservative schema from the locally sniffed types, so the pipeline still has a usable blueprint.
 	\item \textbf{Response parsing.} The generated text is returned in the API response body. \texttt{\_parse\_schema\_blueprint\_response} extracts valid JSON from raw or code-fenced output; as a last resort it locates the outermost \texttt{\{...\}} span so that a stray formatting character does not discard an otherwise correct schema. If parsing fails after retries, \texttt{\_fallback\_blueprint} constructs a conservative schema from the locally sniffed types, so the pipeline still has a usable blueprint.
 \end{enumerate}
 
-Agent~2 builds prompts in \texttt{\_build\_llm\_prompt}, sends them through the Groq or Gemini client, and reads the response in \texttt{\_parse\_schema\_blueprint\_response}. Keeping these calls together lets the system use another OpenAI-compatible endpoint without changing the rest of the pipeline.
+Agent~2 builds prompts in \texttt{\_build\_llm\_prompt}, sends them through the Groq or Gemini client, and reads the response in \texttt{\_parse\_schema\_blueprint\_response}. This allows a new OpenAI endpoint to be added without affecting the rest of the flow.
 
 \chapter{SYSTEM ARCHITECTURE AND METHODOLOGY}
 
 \section{Overall Pipeline}
-LangGraph's \texttt{StateGraph} runs the backend agents in sequence. Each agent reads the current \texttt{GraphState} and writes its results there for the next step and passes the result to next step. The shared state makes it possible to inspect intermediate outputs during debugging. Conditional edges determine whether the pipeline should continue after an error or validation check.
+LangGraph's \texttt{StateGraph} runs the backend agents in order managing the various states. Every agent in the workflow reads the present \texttt{GraphState} and writes its results in every step there for the next step and passes the result to next step for further procssing. This common state also allows for examination of states whilst debugging. Conditional transitions control whether or not processing should proceed following an error or validation process.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.82\textwidth,height=0.62\textheight,keepaspectratio]{last.jpg}
+\includegraphics[width=0.82\textwidth,height=0.62\textheight,keepaspectratio]{last1.jpg}
 \caption{System architecture and agent flow (six-agent pipeline)}
 \label{fig:system-architecture}
 \end{figure}
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.9\textwidth,height=0.82\textheight,keepaspectratio]{second2.png}
+\includegraphics[width=0.9\textwidth,height=0.82\textheight,keepaspectratio]{second222.jpg}
 \caption{LangGraph workflow showing conditional routing and Agent 5 gate}
 \label{fig:agent-workflow}
 \end{figure}
 
 \section{Shared State Design}
-The agents keep one record of each run in \texttt{GraphState}. It starts with the input path and gains the raw profile, schema blueprint, cleaned data, scaling parameters, preprocessing log, quality score, and statistics as the pipeline runs. The same state stores chart paths, errors, reliability metadata, validation results, facts for the report, the narrative, and the final report path. Each agent can focus on its own job while sharing the results the next stage needs.
+The agents keep one record of each process in shared state in \texttt{GraphState}. It starts with the input path and gains the raw profile, schema blueprint, cleaned data, scaling parameters, preprocessing log, quality score, and statistics as the pipeline runs. It is capable of storing various information like chart paths, erros , reliability metadata , and so on for later stages. Here each agent can focus on only the results without worrying about the other agents.
 
-Each stage records a confidence score and the evidence behind it. The pipeline uses these records to decide whether to continue, and the report uses them to show how much confidence to place in its findings.
+Each stage records a threshold confidence score and the reason behind it. The pipeline uses these records to decide whether to continue or not for later stages, and the confidence for the output is shown in the final report.
 
 \section{LangGraph Orchestration and Conditional Routing}
 We construct the graph with \texttt{langgraph.graph.StateGraph(GraphState)}. It contains nodes \texttt{agent1..agent6} and starts at \texttt{agent1}. The conditional edges determine which steps run next.
@@ -743,12 +742,12 @@ We construct the graph with \texttt{langgraph.graph.StateGraph(GraphState)}. It 
 \end{itemize}
 
 \section{Reliability and Confidence Propagation}
-Each agent records a confidence score in $[0,1]$ under \texttt{reliability.stage\_confidence[stage]}. The pipeline averages the scores available so far. It marks the result \texttt{ready} at 0.85 or higher, \texttt{needs\_review} from 0.65 up to 0.85, and \texttt{blocked} below 0.65. Agents also append evidence strings so readers can review the basis for the final result. The overall calculation is shown below.
+Each agent computes a confidence score for its result like schema blueprint for agnet 2 and so on and score is in $[0,1]$ under \texttt{reliability.stage\_confidence[stage]}. The pipeline then aggregates these scores to determine the overall confidence. It marks the result \texttt{ready} at 0.85 or higher, \texttt{needs\_review} from 0.65 up to 0.85, and \texttt{blocked} below 0.65. Agents also append evidence strings so readers can review the basis for the final result. The overall calculation is shown below.
 \begin{equation}
 \bar c = \frac{1}{N} \sum_{i=1}^{N} c_i
 \label{eq:overall-reliability}
 \end{equation}
-where $c_i$ is the confidence from agent $i$. This mechanism is implemented in \texttt{update\_reliability} in \texttt{backend/main.py}.
+where $c_i$ is the confidence from agent $i$. This method is executed in \texttt{update\_reliability} in \texttt{backend/main.py}.
 
 \section{Backend Architecture}
 The FastAPI backend provides REST endpoints for authentication, file upload, job management, SSE progress streaming, report download, and grounded RAG dataset chat.
@@ -762,10 +761,10 @@ The FastAPI backend provides REST endpoints for authentication, file upload, job
 
 \subsection{Core Components}
 \begin{itemize}
-	\item \textbf{App Factory:} \texttt{create\_app()} initializes routers, CORS, and global exception handlers.
+	\item \textbf{App Factory:} \texttt{create\_app()} initializes routers, CORS, and execution handlers.
 	\item \textbf{Job Manager:} Thread-safe \texttt{Job} dataclass with status, progress, events, and optional PostgreSQL (\texttt{PostgresJobStore}) or file-based (\texttt{FileJobStore}) persistence.
-	\item \textbf{Pipeline Runner:} Runs compiled LangGraph in a daemon thread, emitting SSE events via \texttt{\_MilestoneEmitter} at each agent completion and milestone.
-	\item \textbf{SSE:} \texttt{/api/analyze/\{job\_id\}/stream} provides real-time progress updates with polling and keepalive.
+	\item \textbf{Pipeline Runner:} Runs compiled LangGraph in a daemon thread, executing SSE events via \texttt{\_MilestoneEmitter} at each agent completion and milestone showing the progress of the process.
+	\item \textbf{SSE:} \texttt{/api/analyze/\{job\_id\}/stream} provides real-time progress to through regular updates
 	\item \textbf{RAG Chat:} Uses \texttt{BAAI/bge-base-en-v1.5} embeddings via Hugging Face Inference API, stores embeddings in pgvector, and grounds answers in retrieved facts and rows.
 \end{itemize}
 
@@ -806,7 +805,7 @@ The React 19 client in \texttt{frontend/AnalyzeAI/} is where users upload a file
 	\item \textbf{Routing:} \texttt{/} (LandingPage), \texttt{/analyze} (AnalyzePage), \texttt{/analyze/:jobId} (result view), \texttt{/history} (HistoryPage), \texttt{/login}, \texttt{/signup}, \texttt{/profile}.
 	\item \textbf{Authentication:} \texttt{AuthContext} stores user in localStorage; \texttt{RequireAuth} guards protected routes.
 	\item \textbf{SSE Consumption:} \texttt{subscribeToJobStream} uses \texttt{EventSource} to listen for \texttt{csv\_loaded}, \texttt{pipeline\_started}, \texttt{agent\_progress}, \texttt{charts\_generated}, \texttt{validation\_passed/failed}, \texttt{report\_generated}, and \texttt{pipeline\_finished/failed} events.
-	\item \textbf{Results Display:} Displays agent progress with color coding (blue through rose), KPI cards, ECharts interactive charts (embedded JSON), and a grounded dataset chat panel.
+	\item \textbf{Results Display:} Displays agent progress with color coding to user in frontend
 \end{itemize}
 
 \begin{figure}[H]
@@ -821,21 +820,21 @@ The React 19 client in \texttt{frontend/AnalyzeAI/} is where users upload a file
 \section{Agent 1: Structural Profiler}
 
 \subsection{Overview and Purpose}
-Agent~1 (\texttt{agent1\_structural\_profiler}) starts the pipeline by reading the input file and recording its structure. It leaves the data untouched and makes no inferences, giving later agents a baseline for their work.
+Agent~1 (\texttt{agent1\_structural\_profiler}) is the stage of the pipeline. I read the file and discover how the data is arranged. I do not alter the data nor search for patterns at this moment. Instead, I collect facts about the dataset so that the following agents have a firm base to build on.
 
 \subsection{Inputs and Outputs}
 \begin{itemize}
-	\item \textbf{Inputs:} \texttt{csv\_path} from the shared \texttt{GraphState}, an optional \texttt{sheet\_name} for Excel workbooks, and the running \texttt{errors} list.
-	\item \textbf{Outputs:} \texttt{raw\_profile} (per-column and dataset-level summary), the cached DataFrame \texttt{\_df\_cache}, updated \texttt{errors}, and stage \texttt{reliability} metadata.
+	\item \textbf{Inputs:} the \texttt{csv\_path} from the \texttt{GraphState}, an optional \texttt{sheet\_name} for Excel files, and the current list of \texttt{errors}.
+	\item \textbf{Outputs:} the \texttt{raw\_profile} (column-level and dataset-level information), a DataFrame (\texttt{\_df\_cache}), the updated error information, and reliability details for this stage.
 \end{itemize}
 
 \subsection{Processing Workflow}
-Figure~\ref{fig:agent1} shows the four steps Agent~1 follows.
+As Figure~\ref{fig:agent1} shows, Agent~1 profiles the dataset in four steps:
 \begin{enumerate}
-	\item \texttt{\_load\_dataframe} selects a reader based on the file extension, routing CSV/TSV-style text, Excel, JSON/JSONL, and Parquet files to dedicated loaders.
-	\item the chosen reader tolerates real-world messiness such as mixed delimiters and non-UTF encodings.
-	\item each column is measured for type, missingness, uniqueness, and sample values.
-	\item a confidence value is computed from the observed missingness and duplication.
+	\item The \texttt{\_load\_dataframe} function checks the file extension. Picks the right reader. CSV, TSV, Excel, JSON, JSONL and Parquet are all supported.
+	\item The chosen reader loads the data and deals with file problems, such as mixed delimiters and non-UTF encodings.
+	\item Once the file is loaded, Agent~1 goes through each column. Records its data type, missing values, unique values and a few sample records.
+	\item Finally, Agent~1 calculates a confidence score from the missing values and duplicate records it found.
 \end{enumerate}
 
 \begin{figure}[H]
@@ -846,7 +845,13 @@ Figure~\ref{fig:agent1} shows the four steps Agent~1 follows.
 \end{figure}
 
 \subsection{Main Functions}
-\textbf{\texttt{\_read\_mixed\_delimiter\_csv}: resilient CSV ingestion.} Business exports can mix comma- and semicolon-separated rows under non-UTF encodings. This function first reads the text through \texttt{\_read\_csv\_lines} (trying \texttt{utf-8-sig}, \texttt{cp1252}, and \texttt{latin-1}), then detects the delimiter \emph{per line}. If the field count does not match the header, it retries with the alternate delimiter before raising an error (Figure~\ref{fig:code-agent1-csv}). A wrong delimiter would merge columns and corrupt later stages, so the parser fails explicitly when it cannot recover. The profiling step records each column's dtype, missing count and rate, unique count, and first three sample values, which Agent~2 uses instead of the full dataset.
+\textbf{\texttt{\_read\_mixed\_delimiter\_csv}: handling CSV files with mixed delimiters.} Real-world business datasets are rarely well-formatted. A single CSV file may mix commas and semicolons as separators. It may use an unusual text encoding. This function reads the file in a flexible way to cope with both problems.
+
+It first calls \texttt{\_read\_csv\_lines}, which tries encodings in turn: UTF-8-SIG, CP1252 and Latin-1. It then checks the delimiter used on each line. If a line has a number of fields than the header, the function tries an alternative delimiter before reporting an error.
+
+This prevents the failure where a wrong delimiter squashes several columns into one. If the function still cannot recover the files structure, it raises an error than carrying on with bad data (Figure~\ref{fig:code-agent1-csv}).
+
+While profiling, Agent~1 also records information for every column: its data type, the number and percentage of missing values, the number of unique values and the first three sample values. All of this is passed to Agent~2, so Agent~2 can understand the dataset without reading the file again.
 
 \begin{figure}[H]
 \centering
@@ -876,28 +881,44 @@ for line in lines[1:]:
 \end{figure}
 
 \subsection{Reliability and Pipeline Interaction}
-\texttt{\_compute\_agent1\_confidence} converts the observed data health into a single confidence value that decreases with missingness and duplication:
+The \texttt{\_compute\_agent1\_confidence} function estimates how reliable the uploaded dataset is, based on its missing values and duplicate records. It combines the two into a confidence score, which drops as the dataset contains more missing or duplicated data. The score is calculated as:
 \begin{equation}
 c_1 = \text{clamp}\!\left(1 - 0.5\,\frac{m}{100} - 0.3\,\frac{d}{100},\; 0,\; 1\right)
 \label{eq:agent1-conf}
 \end{equation}
-where $m$ is the overall missing rate and $d$ the duplicate rate as percentages. The stage is marked \texttt{ready} when $c_1 \geq 0.8$ and \texttt{needs\_review} otherwise. This 0.8 cutoff applies only to Agent~1's stage-level confidence; it is separate from the pipeline's overall decision-readiness threshold of 0.85 introduced in Chapter~5. Each stage sets its own readiness cutoff before the pipeline averages the stage confidences into a single overall score. On success it writes \texttt{raw\_profile}, caches the DataFrame in \texttt{\_df\_cache}, and passes both to Agent~2; if loading fails, the error is recorded and the pipeline stops early. Tested on the \texttt{10000 Sales Records.csv} dataset, Agent~1 parsed the file without row loss and produced the per-column missingness and duplicate counts consumed by the later agents.
+Here, $m$ is the missing rate and $d$ is the duplicate rate, both as percentages.
+
+From this score, Agent~1 decides whether profiling is \texttt{ready} or \texttt{needs\_review}. A score of 0.8 or higher means \texttt{ready}; anything lower is marked \texttt{needs\_review}.
+
+Note that the 0.8 cutoff applies to Agent~1. It is separate from the overall pipeline decision-readiness threshold of 0.85 described in Chapter~5. Each agent has its own readiness threshold, and the pipeline later combines the confidence scores from all stages into an overall score.
+
+When the file loads successfully, Agent~1 stores the profiling results in \texttt{raw\_profile}, keeps the DataFrame in \texttt{\_df\_cache}. Passes both on to Agent~2. If the file cannot be loaded, the error is added to the error list. The pipeline stops at this stage.
+
+In testing with the \texttt{10000 Sales Records.csv} dataset, Agent~1 load the file without losing any rows. It produced the missing-value and duplicate information for each column, which the other agents later used.
 
 \section{Agent 2: Semantic Tagger}
 
 \subsection{Overview and Purpose}
-Agent~2 (\texttt{agent2\_semantic\_tagger}) uses the structural profile to write a \texttt{schema\_blueprint} describing each column's intended type, semantic role, and cleaning policy. Preprocessing then uses those labels to decide how to handle each column. When Agent~2 needs a language model, it calls \texttt{qwen/qwen3.6-27b} through Groq using the inference process described in Chapter~4.
+Agent~2 (\texttt{agent2\_semantic\_tagger}) builds on the information that Agent~1 has provided. Agent~2's goal is to discover what each column actually represents and to determine how each column should be handled during preprocessing.
+
+Agent~2 creates a \texttt{schema\_blueprint} that records the intended data type, the semantic role and the cleaning rules for every column. During preprocessing, the pipeline reads this \texttt{schema\_blueprint} to decide which operations to apply to each column.
+
+Agent~2 first interprets columns using rules and simple heuristics. If a column requires interpretation, Agent~2 turns to a language model. In this implementation, the language model is \texttt{qwen/qwen3.6-27b}, accessed through Groq using the inference process described in Chapter~4.
 
 \subsection{Inputs and Outputs}
 \begin{itemize}
-	\item \textbf{Inputs:} \texttt{raw\_profile} and the cached DataFrame \texttt{\_df\_cache} from Agent~1, plus the \texttt{errors} list.
-	\item \textbf{Outputs:} the \texttt{schema\_blueprint} (per-column type, semantic tag, identifier flag, scaling and imputation policy, encoding strategy, and null policy) with a \texttt{\_\_metadata\_\_} block and updated \texttt{errors}.
+	\item \textbf{Inputs:} the \texttt{raw\_profile} and the cached DataFrame (\texttt{\_df\_cache}) that Agent~1 produced, plus the existing error list.
+	\item \textbf{Outputs:} the \texttt{schema\_blueprint}, which stores each column's inferred type, semantic tag, identifier flag, scaling and imputation policies, encoding strategy and null-handling policy. The \texttt{schema\_blueprint} also contains a \texttt{\_\_metadata\_\_} block. The updated error list is returned together with the \texttt{schema\_blueprint}.
 \end{itemize}
 
 \subsection{Processing Workflow}
-Agent~2 starts with inexpensive local heuristics and limits what it sends to the model. Figures~\ref{fig:agent2-1} to~\ref{fig:agent2-3} show the three steps.
+Agent~2 never sends the dataset to the language model. Agent~2 starts with a set of rules to gather basic information about the columns. This approach cuts down on model requests and keeps the data sent to the model small.
 
-First, \texttt{\_infer\_intended\_types} assigns a provisional type to each column. The agent then builds a prompt with only the column metadata and three sample values (Figure~\ref{fig:agent2-1}).
+The process has three steps.
+
+First, the \texttt{\_infer\_intended\_types} function looks at the column information and assigns a likely data type to each column. This gives Agent~2 a picture of the dataset.
+
+Next, Agent~2 builds a prompt from the column metadata and three sample values per column, than the complete dataset. Figure~\ref{fig:agent2-1} shows how Agent~2 puts this prompt together.
 
 \begin{figure}[H]
 \centering
@@ -906,43 +927,27 @@ First, \texttt{\_infer\_intended\_types} assigns a provisional type to each colu
 \label{fig:agent2-1}
 \end{figure}
 
-For a small schema, Agent~2 makes one model call. For a wide schema, it sends batches that it can retry separately. It checks and parses the JSON response before adding it to the schema blueprint (Figure~\ref{fig:agent2-2}).
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.9\textwidth,height=0.82\textheight,keepaspectratio]{agent22.png}
-\caption{Agent~2 workflow (stage 2): batched LLM inference and schema parsing}
-\label{fig:agent2-2}
-\end{figure}
-
-Agent~2 fills missing tags, sets a missingness policy, and scores each column's confidence. If the model returns unusable output, the agent uses a conservative fallback (Figure~\ref{fig:agent2-3}).
-
-\begin{figure}[H]
-\centering
-\includegraphics[width=0.9\textwidth,height=0.82\textheight,keepaspectratio]{agent23.png}
-\caption{Agent~2 workflow (stage 3): enrichment, confidence scoring, and fallback}
-\label{fig:agent2-3}
-\end{figure}
+Finally, the language model uses this information to identify each columns meaning and role. The result is used to build the \texttt{schema\_blueprint}, which Agent~2 hands to the stage of the pipeline.
 
 \subsection{Main Functions}
 \textbf{\texttt{\_infer\_intended\_types}} performs local type sniffing without the model, using the Pandas dtype and an 80\% parseability threshold for object columns; its result seeds both the prompt and the fallback, so every column has a default type even when the both LLM is unavailable. \textbf{\texttt{\_build\_llm\_prompt}} sends only column metadata and three samples rather than the full table of the file making it more efficient, and a fixed system prompt requires strictly valid JSON at a low temperature (0.1). For wide schemas, \textbf{\texttt{\_call\_llm\_for\_schema\_blueprint\_with\_retry}} splits columns into batches and, if a truncated response fails to parse, recursively halves the batch and merges the results, which lets the agent tag very wide datasets reliably. \textbf{\texttt{\_parse\_schema\_blueprint\_response}} accepts raw or fenced JSON and, as a last resort, extracts the outermost \texttt{\{...\}} span, so a single formatting quirk does not discard a valid schema. \textbf{\texttt{\_call\_gemini\_json\_with\_failover}} iterates through Gemini model candidates if the Groq call fails.
 
 \subsection{Reliability and Pipeline Interaction}
-After tagging, missing \texttt{semantic\_tag} values are filled and each column receives a \texttt{null\_policy} and \texttt{encoding\_strategy}; columns whose missing rate exceeds 20\% are marked \texttt{analysis\_allowed = false} so later analysis ignores unreliable fields, and \texttt{\_calculate\_semantic\_confidence} scores each tag from 0 to 100. If the model output is invalid, \texttt{\_fallback\_blueprint} assigns conservative policies from the sniffed types. On the sample \texttt{10000 Sales Records.csv} dataset, Agent~2 tagged the five monetary columns (Unit Price, Unit Cost, Total Revenue, Total Cost, Total Profit) as currency, Units Sold as a count, Region and Country as geographic, Item Type/Sales Channel/Order Priority as categorical labels, Order Date and Ship Date as datetime, and Order ID as an identifier. Example tags: \texttt{Order ID} $\rightarrow$ identifier/conf 80; \texttt{Order Date} $\rightarrow$ datetime/conf 80; \texttt{Region} $\rightarrow$ geographic/conf 65; \texttt{Unit Price} $\rightarrow$ currency/conf 65. The resulting \texttt{schema\_blueprint} is the contract that drives every decision in Agent~3.
+After tagging, missing \texttt{semantic\_tag} values are filled and each column receives a \texttt{null\_policy} and \texttt{encoding\_strategy}; columns whose missing rate exceeds 20 percent are marked \texttt{analysis\_allowed = false} later analysis ignores unreliable fields, and \texttt{\_calculate\_semantic\_confidence} scores each tag from 0 to 100. If the model output is invalid, \texttt{\_fallback\_blueprint} assigns policies from the sniffed types. On the sample \texttt{10000 Sales Records.csv} dataset, Agent~2 tagged the five columns (Unit Price, Unit Cost, Total Revenue, Total Cost, Total Profit) as currency, Units Sold as a count, Region and Country as geographic, Item Type/Sales Channel/Order Priority as categorical labels, Order Date and Ship Date as datetime and Order ID as an identifier. Example tags: \texttt{Order ID} $\rightarrow$ identifier/conf 80; \texttt{Order Date} $\rightarrow$ /conf 80; \texttt{Region} $\rightarrow$ geographic/conf 65; \texttt{Unit Price} $\rightarrow$ currency/conf 65. The resulting \texttt{schema\_blueprint} is the contract that drives every decision in Agent~3.
 
 \section{Agent 3: Preprocessor}
 
 \subsection{Overview and Purpose}
-Agent~3 (\texttt{agent3\_preprocessor}) uses Agent~2's \texttt{schema\_blueprint} to clean the table and derive features for analysis. It applies fixed rules without calling a language model and logs each change so users can reproduce and audit the preprocessing.
+Agent~3 (\texttt{agent3\_preprocessor}) uses Agent~2's \texttt{schema\_blueprint} to clean the table and derive features for analysis. Agent~3 applie predefined rules without calling a llm model.
 
 \subsection{Inputs and Outputs}
 \begin{itemize}
-	\item \textbf{Inputs:} the cached DataFrame \texttt{\_df\_cache}, the \texttt{schema\_blueprint}, and \texttt{raw\_profile}. The agent returns early if either the frame or the blueprint is missing.
-	\item \textbf{Outputs:} \texttt{cleaned\_df}, \texttt{cleaned\_csv\_path}, \texttt{scaling\_params}, \texttt{preprocessing\_log}, \texttt{data\_quality}, a \texttt{column\_ledger}, \texttt{category\_normalization}, \texttt{rule\_manifest}, and reliability metadata.
+	\item \textbf{Inputs:} the DataFrame \texttt{\_df\_cache}, the \texttt{schema\_blueprint} and \texttt{raw\_profile}. Agent~3 returns early if either the frame or the blueprint is missing.
+	\item \textbf{Outputs:} \texttt{cleaned\_df}, \texttt{cleaned\_csv\_path}, \texttt{scaling\_params}, \texttt{preprocessing\_log}, \texttt{data\_quality}, a \texttt{column\_ledger}, \texttt{category\_normalization}, \texttt{rule\_manifest} and reliability metadata.
 \end{itemize}
 
 \subsection{Profile Selection}
-Before cleaning begins, \texttt{\_build\_preprocessing\_config} selects the \texttt{strict}, \texttt{balanced}, or \texttt{lenient} profile. It uses the caller's choice when supplied. Otherwise, \texttt{\_detect\_dataset\_domain} checks finance keywords and currency and percentage tags, selecting \texttt{strict} for finance and sales data. Each profile defines currency limits, a maximum plausible tax rate, reconciliation tolerances, and quality-score weights. Table \ref{tab:preprocessing-profiles} compares them.
+Before cleaning begins, \texttt{\_build\_preprocessing\_config} selects the \texttt{balanced}. Agent~3 uses the caller choice when supplied. Otherwise, \texttt{\_detect\_dataset\_domain} checks finance keywords and currency and percentage tags, selecting \texttt{strict} for finance and sales data. Each profile defines currency limits and quality-score weights. Table \ref{tab:preprocessing-profiles} compares them.
 
 \begin{table}[H]
 \centering
@@ -962,18 +967,18 @@ lenient & 1.0e10 & 0.60 & 0.05 & 2.0 & 0.40 / 0.30 / 0.30 \\
 \end{table}
 
 \subsection{Processing Workflow}
-The cleaner runs the steps in order and logs how many nulls each step adds or removes per column. Figure~\ref{fig:agent3} shows that sequence.
+The cleaner runs its steps in a fixed order and logs how many nulls each step adds or removes per column. Figure~\ref{fig:agent3} shows the sequence.
 \begin{enumerate}
-	\item \textbf{Step 0: Deduplication} \texttt{dedup\_exact\_rows} removes exact duplicate rows, asserts the count matches Agent~1's profile, and aborts through \texttt{\_assert\_row\_survival\_or\_abort} if fewer than half the rows survive (a safeguard against accidental data loss).
-	\item \textbf{Step 1: Currency cleaning} \texttt{\_clean\_currency\_values} normalises monetary text and writes a \texttt{\_parse\_failed} flag for values it cannot parse.
-	\item \textbf{Step 2: Type coercion} \texttt{\_coerce\_types} casts each column to its intended type while tracking any new NaNs created by the cast.
-	\item \textbf{Step 3/3b: Text standardisation and re-dedup} text columns are canonicalised, then duplicates are removed again in case canonicalisation merged rows.
-	\item \textbf{Step 4: Imputation} \texttt{\_impute} fills or drops missing values according to each column's policy. Supported strategies include mean, median, mode, \texttt{unknown\_label}, forward fill, KNN imputer, iterative/multivariate imputer, \texttt{drop\_rows}, \texttt{drop\_column}, \texttt{flag\_only}, and \texttt{none}. Currency and financial columns block imputation regardless of policy. Multivariate imputer results are cached across eligible columns.
-	\item \textbf{Step 5: Encoding} categorical columns are encoded for later analysis (one-hot when cardinality $\le$ 10, top-8 + "Other" bucket otherwise, ordinal when order is present).
-	\item \textbf{Step 6: Outlier clipping} \texttt{\_clip\_outliers} caps extreme values using percentile bounds for skewed columns and the IQR $1.5\times$ rule otherwise.
-	\item \textbf{Step 7: Scaling} \texttt{\_scale\_columns} applies Min-Max scaling while preserving raw copies.
-	\item \textbf{Step 8: Date features} \texttt{\_extract\_date\_features} derives calendar features from datetime columns.
-	\item \textbf{Step 9: Business metrics} \texttt{\_derive\_business\_metrics} constructs profit, margin, and related fields where the necessary columns exist. Business metrics are then reconciled with ground-truth columns via \texttt{\_reconcile\_derived\_metrics}.
+	\item \textbf{Step 0: Deduplication.} \texttt{dedup\_exact\_rows} removes exact duplicate rows, asserts the count matches Agent~1's profile, and aborts through \texttt{\_assert\_row\_survival\_or\_abort} if fewer than half the rows survive (a safeguard against accidental data loss).
+	\item \textbf{Step 1: Currency cleaning.} \texttt{\_clean\_currency\_values} normalises monetary text and sets a \texttt{\_parse\_failed} flag for any value it can't parse.
+	\item \textbf{Step 2: Type coercion.} \texttt{\_coerce\_types} casts each column to its intended type and tracks any new NaNs the cast creates.
+	\item \textbf{Step 3/3b: Text standardisation and re-deduplication.} Text columns are first canonicalised. Duplicates are then removed a second time, since canonicalisation can make previously different rows identical.
+	\item \textbf{Step 4: Imputation.} \texttt{\_impute} fills or drops missing values according to each column's policy. The supported strategies are mean, median, mode, \texttt{unknown\_label}, forward fill, KNN imputer, iterative/multivariate imputer, \texttt{drop\_rows}, \texttt{drop\_column}, \texttt{flag\_only}, and \texttt{none}. Currency and financial columns are never imputed, whatever their policy says. Multivariate imputer results are cached and reused across eligible columns.
+	\item \textbf{Step 5: Encoding.} Categorical columns are encoded for futher analysis. Columns with 10 or fewer distinct values are one-hot encoded. Columns with more are reduced to their top 8 values plus an "Other" bucket. Columns with a natural order are encoded ordinally.
+	\item \textbf{Step 6: Outlier clipping.} \texttt{\_clip\_outliers} caps extreme values, using percentile bounds for skewed columns and the 1.5$\times$ IQR rule for the rest.
+	\item \textbf{Step 7: Scaling.} \texttt{\_scale\_columns} perform Min-Max scaling and keeps the raw values aside scaled copies.
+	\item \textbf{Step 8: Date features.} \texttt{\_extract\_date\_features} derive calendar features from datetime columns.
+	\item \textbf{Step 9: Business metrics.} \texttt{\_derive\_business\_metrics} builds profit, margin, and related fields when required columns exist. \texttt{\_reconcile\_derived\_metrics} then checks these against the ground-truth columns.
 \end{enumerate}
 
 \begin{figure}[H]
@@ -985,7 +990,7 @@ The cleaner runs the steps in order and logs how many nulls each step adds or re
 
 \subsection{Main Functions}
 
-\textbf{\texttt{\_normalize\_currency\_text}: monetary parsing.} Financial exports can contain symbols, currency codes, parenthetical negatives such as \texttt{(123)}, and locale-specific separators (for example the European \texttt{1.234,56} versus the US \texttt{1,234.56}). This function converts those values to plain numeric strings so they can be cast to \texttt{float}. Figure~\ref{fig:code-agent3-currency} shows the separator logic: the function compares the last comma and last dot to decide which separator is decimal, then strips the thousands separator. Without this step, monetary columns would remain text and downstream financial metrics could not be computed.
+\textbf{\texttt{\_normalize\_currency\_text}: monetary parsing.} Financial exports are not prepared for the analysis. Values can include currency symbols and codes, negatives written in parentheses and separators that vary by locale. This function converts all of these into plain numeric strings that can be cast to \texttt{float}. Figure~\ref{fig:code-agent3-currency} shows how it handles separators. It compares the positions of the last comma and the last dot to work out which one is the decimal separator, then strips the other one as the thousands separator. Without this step, monetary columns would stay as text, and the financial metrics could not be calculated.
 
 \begin{figure}[H]
 \centering
@@ -1051,7 +1056,7 @@ x' = \frac{x - x_{\min}}{x_{\max} - x_{\min}}
 while keeping \texttt{\_raw} and \texttt{\_scaled} copies and storing $x_{\min}$ and $x_{\max}$ in \texttt{scaling\_params}, so the transform can be inverted later. \texttt{\_derive\_business\_metrics} uses whole-word matching (\texttt{\_find\_col}, which avoids false hits such as ``count'' matching ``Country'') to locate revenue, cost, unit, price, discount, and budget columns. It then derives profit, margin, revenue per unit, discount percentage, and budget variance wherever the required columns exist, giving Agent~4 additional fields to summarise.
 
 \subsection{Validation and Data Quality}
-After cleaning, \texttt{\_validate\_count\_ranges} and \texttt{\_validate\_financial\_constraints} log invalid counts and implausible tax rates in the \texttt{ColumnLedger}. The ledger records the corrections, while \texttt{\_compute\_enhanced\_quality\_score} combines the remaining null rate, validation-failure rate, and duplicate rate into a \texttt{data\_quality} score between 0 and 100.
+After cleaning, \texttt{\_validate\_count\_ranges} and \texttt{\_validate\_financial\_constraints} log invalid counts and implausible tax rates in the \texttt{ColumnLedger}, which also records the corrections made. \texttt{\_compute\_enhanced\_quality\_score} then combines the remaining null rate, validation-failure rate, and duplicate rate into a \texttt{data\_quality} score from 0 to 100:
 \begin{equation}
 \begin{aligned}
 Q &= w_{c}\,S_{c} + w_{v}\,S_{v} + w_{d}\,S_{d}, \\
@@ -1059,32 +1064,32 @@ S_c &= 100 - \text{missing\_penalty\%}, \quad S_v = 100 - \text{valfail\%}, \qua
 \end{aligned}
 \label{eq:quality-score}
 \end{equation}
-with weights per profile (Table \ref{tab:preprocessing-profiles}), and a risk penalty of $-5$ for critical issues or $-2.5$ for high issues, clamped to $[0,100]$.
+The weights depend on the dataset profile (Table \ref{tab:preprocessing-profiles}). A risk penalty is then subtracted: 5 points for critical issues or 2.5 for high issues. The final score is clamped to $[0,100]$.
 
 \subsection{Reliability and Pipeline Interaction}
-Agent~3 records the change in null counts at each step in \texttt{preprocessing\_log} and exports the cleaned table to \texttt{outputs/cleaned\_data.csv}. It combines the quality score with the fraction of rows retained to calculate confidence, following Equation~\ref{eq:agent1-conf}. It marks the stage \texttt{ready} or \texttt{needs\_review}. On a critical failure, \texttt{\_early\_exit\_with\_error} stops the run before the result reaches the next agent. In the sample run, the agent parsed currency fields, extracted calendar features from the order and ship dates, one-hot encoded region, item type, and sales channel, and calculated derived business metrics. These steps expanded the table from 14 to 58 columns. The quality score was 100.0/100. The input had no missing values, so the agent did not impute any. Agent~4 then received \texttt{cleaned\_df} and \texttt{scaling\_params}.
+Agent~3 records the changes in null counts at step in \texttt{preprocessing\_log} and exports the cleaned table to \texttt{outputs/cleaned\_data.csv}. It combines the quality score with the fraction of rows retained to calculate confidence, Equation~\ref{eq:agent1-conf}, and marks the stage \texttt{ready} or \texttt{needs\_review}. If a critical failure occurs, \texttt{\_early\_exit\_with\_error} halts the run before anything reaches the next agent. In the sample run, the agent parsed the currency fields, extracted calendar features from the order and ship dates, one-hot encoded region, item type, and sales channel, and calculated the derived business metrics. This expanded the table from 14 to 58 columns. The quality score was 100.0/100. The input had no missing values, so nothing was imputed. Agent~4 then received \texttt{cleaned\_df} and \texttt{scaling\_params}.
 
 \section{Agent 4: Statistical Analysis}
 
 \subsection{Overview and Purpose}
-Agent~4 (\texttt{agent4\_analysis}) computes descriptive statistics, correlations, trends, rankings, seasonality, anomalies, and regression fits from the cleaned data. To keep old charts out of the current run, it clears existing PNGs with \texttt{\_clear\_chart\_dir}, then writes the new figures to \texttt{outputs/charts} through \texttt{\_save}.
+Agent~4 (\texttt{agent4\_analysis}) computes descriptive statistics, correlations, trends, rankings, seasonality, anomalies, and regression fits from the cleaned data. To keep old charts out of the current run, it first clears existing PNGs with \texttt{\_clear\_chart\_dir}, then saves the new figures to \texttt{outputs/charts} through \texttt{\_save}.
 
 \subsection{Inputs and Outputs}
 \begin{itemize}
-	\item \textbf{Inputs:} the \texttt{cleaned\_df} and \texttt{scaling\_params} from Agent~3 and the \texttt{schema\_blueprint}; it errors out if no cleaned frame exists.
-	\item \textbf{Outputs:} a \texttt{stats} dictionary holding all numerical results, a \texttt{chart\_paths} list of saved figures, \texttt{chart\_specs}, updated \texttt{errors}, and reliability metadata.
+	\item \textbf{Inputs:} \texttt{cleaned\_df} and \texttt{scaling\_params} from Agent~3, plus the \texttt{schema\_blueprint}. The agent raises an error if no cleaned frame exists.
+	\item \textbf{Outputs:} a \texttt{stats} dictionary holding all numerical results, a \texttt{chart\_paths} list of saved figures, \texttt{chart\_specs}, the updated \texttt{errors}, and reliability metadata.
 \end{itemize}
 
 \subsection{Processing Workflow}
-Agent~4 runs the analyses shown in Figure~\ref{fig:agent4} on the selected columns.
+Agent~4 runs the analyses shown in Figure~\ref{fig:agent4} on the selected columns:
 \begin{enumerate}
-	\item \textbf{Column selection} restricts analysis to meaningful fields, including \texttt{flag\_leakage\_columns} to exclude identifiers and leakage columns.
-	\item \textbf{Descriptive statistics} and a \textbf{correlation} matrix (Pearson and Spearman) summarise each column and the relationships between them.
-	\item \textbf{Growth rates} (MoM, QoQ), \textbf{rankings}, and \textbf{seasonality} describe how main measures change over time and across categories.
-	\item \textbf{Anomaly detection} (skew-aware z-score, log-z, IQR 3$\times$ far-out fence) and \textbf{regression trends} highlight unusual values and directional change.
-	\item \textbf{Distribution and derived-metric charts} visualise spread and the business fields created in Agent~3.
-	\item \textbf{Cross-dimensional analyses} (6 types) explore interactions like discount-return-rate, category-margin-trend, etc.
-	\item \textbf{Chart planning} uses signal-strength scoring (ANOVA $\eta^2$, Pareto, Cramér's V) to select and prioritize up to 10 charts.
+	\item \textbf{Column selection} limits the analysis to meaningful fields. \texttt{flag\_leakage\_columns} excludes identifiers and leakage columns.
+	\item \textbf{Descriptive statistics and correlations.} Each column is summarised, and a correlation matrix (Pearson and Spearman) captures the relationships between them.
+	\item \textbf{Growth, rankings, and seasonality.} Growth rates (MoM, QoQ), rankings, and seasonality show how the main measures change over time and across categories.
+	\item \textbf{Anomaly detection and trends.} Skew-aware z-scores, log-z, and the IQR 3$\times$ far-out fence flag unusual values, while regression trends capture directional change.
+	\item \textbf{Distribution and derived-metric charts} visualise the spread of values and the business fields created in Agent~3.
+	\item \textbf{Cross-dimensional analyses} (six types) explore interactions such as discount against return rate and category against margin trend.
+	\item \textbf{Chart planning} scores signal strength (ANOVA $\eta^2$, Pareto, Cramér's V) to select and rank up to 10 charts.
 \end{enumerate}
 
 \begin{figure}[H]
@@ -1217,51 +1222,51 @@ Agent~6 (\texttt{agent6\_insight\_report\_generator}) assembles the validated st
 \end{itemize}
 
 \subsection{Processing Workflow}
-The agent proceeds in seven stages:
+The agent works in seven stages.
 
 \subsubsection{1. Deterministic Fact Extraction}
-\texttt{\_extract\_insight\_facts} extracts verifiable facts from the state without using the LLM:
+\texttt{\_extract\_insight\_facts} pulls verifiable facts from the pipeline state without using the LLM. These cover:
 \begin{itemize}
-	\item Dataset shape and shape-change transparency (why cleaned cols/rows differ: one-hot/ordinal/derived/date-feature/audit-trail/validation-flag).
-	\item Quality facts (data\_quality, missing rates, validation score).
-	\item Per-column missing-value actions reconciled against reality.
-	\item Top correlations (excluding leakage/formulaic).
-	\item Growth rates, rankings, profit breakdown, cross-dimensional findings.
+	\item Dataset shape, including why the cleaned table's rows and columns differ from the original (one-hot, ordinal, derived, date-feature, audit-trail, and validation-flag columns).
+	\item Quality facts: \texttt{data\_quality}, missing rates, and the validation score.
+	\item Per-column missing-value actions, reconciled against what actually happened.
+	\item Top correlations, excluding leakage and formulaic ones.
+	\item Growth rates, rankings, profit breakdown, and cross-dimensional findings.
 	\item Category normalisation merges and flagged values.
-	\item Anomalies (per-column and unique rows).
+	\item Anomalies, both per column and as unique rows.
 	\item Significant trends (OLS, $R^2$, p-value).
-	\item Validation facts (Cohen's kappa, checks).
-	\item Reliability (stage confidences, overall, decision\_readiness).
+	\item Validation facts (Cohen's kappa and the checks performed).
+	\item Reliability: stage confidences, the overall score, and \texttt{decision\_readiness}.
 	\item Chart summaries.
 \end{itemize}
 
 \subsubsection{2. LLM Narrative Generation}
-\texttt{\_call\_llm\_for\_narrative} calls Groq (\texttt{qwen/qwen3.6-27b}) with a strict system prompt that forbids hallucination and requires using only provided facts. It returns a JSON with: \texttt{executive\_summary}, \texttt{key\_findings}, \texttt{story} (what\_happened/why/next), \texttt{chart\_captions}, \texttt{glossary\_terms}, \texttt{plain\_language\_insights}, \texttt{bottom\_line}, \texttt{risks\_and\_caveats}, \texttt{recommendations}. Prompt facts are compacted to stay under \texttt{MAX\_NARRATIVE\_PROMPT\_CHARS}=7000. If Groq fails, the system falls back to Gemini (with the same failover chain) and finally to a deterministic fallback.
+\texttt{\_call\_llm\_for\_narrative} calls Groq (\texttt{qwen/qwen3.6-27b}) with a strict system prompt that forbids hallucination and requires the model to use only the facts provided. It returns JSON containing \texttt{executive\_summary}, \texttt{key\_findings}, \texttt{story} (what\_happened/why/next), \texttt{chart\_captions}, \texttt{glossary\_terms}, \texttt{plain\_language\_insights}, \texttt{bottom\_line}, \texttt{risks\_and\_caveats}, and \texttt{recommendations}. The facts are compacted so the prompt stays under \texttt{MAX\_NARRATIVE\_PROMPT\_CHARS}=7000. If Groq fails, the system falls back to Gemini (with the same failover chain) and, as a last resort, to a deterministic fallback.
 
 \subsubsection{3. Claim Grounding}
-\texttt{\_check\_narrative\_grounding} verifies that every number in the narrative matches a computed fact within tolerance:
+\texttt{\_check\_narrative\_grounding} verifies that every number in the narrative matches a computed fact within a tolerance. A claimed value $c$ is grounded if, for some known fact $k$:
 \begin{equation}
 \text{grounded} \iff |c - k| \le \max(1.0, 0.05 \cdot |k|)
 \label{eq:claim-grounding}
 \end{equation}
-for some known fact $k$. The grounding confidence is:
+The grounding confidence is the share of checked numbers that are grounded:
 \begin{equation}
 \text{conf} = \frac{\text{grounded}}{\text{checked}}
 \label{eq:grounding-confidence}
 \end{equation}
-and the overall report confidence is $0.95$ (LLM narrative) or $0.55$ (fallback), multiplied by $(0.7 + 0.3 \cdot \text{grounding})$.
+The overall report confidence starts at $0.95$ for an LLM narrative or $0.55$ for the fallback, and is then multiplied by $(0.7 + 0.3 \cdot \text{grounding})$.
 
 \subsubsection{4. Hybrid Composition}
-\texttt{\_compose\_hybrid\_narrative} always renders the deterministic floor, then layers the LLM output only where it passes hygiene (valid story, no jargon via \texttt{\_JARGON\_PATTERNS}, known chart ids). \texttt{\_lint\_plain\_language} swaps residual jargon back to deterministic wording.
+\texttt{\_compose\_hybrid\_narrative} always renders the deterministic baseline first, then layers in the LLM output only where it passes hygiene checks: a valid story, no jargon (via \texttt{\_JARGON\_PATTERNS}), and only known chart IDs. \texttt{\_lint\_plain\_language} swaps any leftover jargon back to the deterministic wording.
 
 \subsubsection{5. Recommendation Grounding}
-\texttt{\_ground\_recommendations} checks that each recommendation is anchored to a reported finding and traceable money figures.
+\texttt{\_ground\_recommendations} checks that each recommendation is anchored to a reported finding and to traceable money figures.
 
 \subsubsection{6. Table-Cell and Raw-Column Guards}
-\texttt{\_validate\_no\_empty\_required\_cells} and \texttt{\_validate\_raw\_column\_count} fail loudly on empty required cells or shape drift.
+\texttt{\_validate\_no\_empty\_required\_cells} and \texttt{\_validate\_raw\_column\_count} fail loudly if required cells are empty or the table's shape has drifted.
 
 \subsubsection{7. Rendering}
-Jinja2 renders the report from \texttt{insight\_report.html.jinja}. The template groups KPI cards and narrative sections, embeds PNGs as base64, and includes ECharts option JSON for interactive charts. \texttt{WeasyPrint} converts the HTML to PDF when the native libraries are available. Otherwise, the HTML remains the output. The file is saved to \texttt{outputs/reports/<run\_id>/insight\_report.{pdf|html}}.
+Jinja2 renders the report from the \texttt{insight\_report.html.jinja}. The template groups KPI cards, embeds PNGs as base64, and includes ECharts option JSON for interactive charts. \texttt{WeasyPrint} converts the HTML to PDF when its native libraries are available. Otherwise the HTML is kept as the output. The file is saved to \texttt{outputs/reports/<run>/insight\_report.pdf} or \texttt{.html}.
 
 \begin{figure}[H]
 \centering
@@ -1273,19 +1278,41 @@ Jinja2 renders the report from \texttt{insight\_report.html.jinja}. The template
 \section{Backend API Implementation}
 
 \subsection{App and Configuration}
-The FastAPI factory \texttt{create\_app()} registers routes for health, authentication, analysis, reports, jobs, and chat. The application enables CORS through \texttt{middleware/cors.py}. It reads environment variables through \texttt{Settings}, cached with \texttt{@lru\_cache}. These settings cover the upload and output paths, the 50 MB upload limit, permitted extensions (\texttt{.csv}), the 0.15s SSE poll interval, a 15s keepalive, a limit of 4 concurrent jobs, and a 3600s job TTL. They also configure PostgreSQL, the \texttt{BAAI/bge-base-en-v1.5} embedding model, and the Hugging Face token. The upload endpoint accepts CSV. Agent~1 can also read Excel, JSON, and Parquet when the pipeline is called directly (Section~6.1).
+The FastAPI factory \texttt{create\_app()} registers routes for health, authentication, analysis, reports, jobs, and chat. CORS is enabled through the middleware in \texttt{middleware/cors.py}.
+
+Configuration comes from environment variables, read through \texttt{Settings} and cached with \texttt{@lru\_cache}. The settings cover:
+\begin{itemize}
+	\item upload and output paths
+	\item a 50 MB upload limit
+	\item permitted file extensions (\texttt{.csv})
+	\item a 0.15 s SSE poll interval and a 15 s keepalive
+	\item a limit of 4 concurrent jobs and a 3600 s job TTL
+	\item the PostgreSQL connection
+	\item the \texttt{BAAI/bge-base-en-v1.5} embedding model and the Hugging Face token
+\end{itemize}
+
+The upload endpoint accepts CSV files only. Agent~1 can also read Excel, JSON, and Parquet when the pipeline is called directly (Section~6.1).
 
 \subsection{Endpoints}
-Table \ref{tab:api-endpoints} lists the main routes. The application issues JWT-style authentication tokens and hashes passwords with PBKDF2-SHA256 through \texttt{passlib}. PostgreSQL stores user and job records in \texttt{app\_users} and \texttt{analysis\_jobs}. When PostgreSQL is unavailable, the application falls back to \texttt{outputs/analysis\_jobs.json} for job data.
+Table \ref{tab:api-endpoints} lists the main routes. The application issues JWT-style authentication tokens and hashes passwords with PBKDF2-SHA256 through \texttt{passlib}. User and job records are stored in PostgreSQL, in the \texttt{app\_users} and \texttt{analysis\_jobs} tables. If PostgreSQL is unavailable, job data falls back to \texttt{outputs/analysis\_jobs.json}.
 
 \subsection{Job Manager and Pipeline Runner}
-The \texttt{JobManager} uses thread-safe \texttt{Job} dataclasses to track whether a job is queued, processing, completed, or failed. Each job holds per-agent progress, an append-only SSE event log, pipeline state, results, chat history, and retrieval status. \texttt{PostgresJobStore} or \texttt{FileJobStore} persists the job. The \texttt{PipelineRunner} runs the compiled LangGraph in a daemon thread and emits SSE updates at milestones and when agents finish.
+The \texttt{JobManager} tracks each job's state (queued, processing, completed, or failed) using thread-safe \texttt{Job} dataclasses. Each job holds:
+\begin{itemize}
+	\item per-agent progress
+	\item an append-only SSE event log
+	\item the pipeline state and results
+	\item chat history
+	\item retrieval status
+\end{itemize}
+
+A job is persisted by \texttt{PostgresJobStore} or \texttt{FileJobStore}, depending on what is available. The \texttt{PipelineRunner} runs the compiled LangGraph in a daemon thread and emits SSE updates at milestones and whenever an agent finishes.
 
 \subsection{SSE Streaming}
 Server-Sent Events are implemented in \texttt{sse.py} with format: \verb|event: <name>\n data: <json>\n\n|. Past events are replayed on connection, polling occurs every 0.15s, keepalive is sent every 15s, and the stream closes on terminal events. The stream is multi-subscriber safe.
 
 \subsection{LLM Provider Reliability}
-The application uses Groq first and switches to Gemini if Groq is unavailable or its quota runs out. For Gemini, Agent~2 and dataset chat read a list of keys from \texttt{GEMINI\_API\_KEYS} or from \texttt{GEMINI\_API\_KEY\_1} through \texttt{GEMINI\_API\_KEY\_5}. The list accepts commas, spaces, or semicolons as separators. A quota error triggers an immediate switch to the next key, avoiding repeated 429 responses and backoff delays. The application tries \texttt{gemini-flash-latest}, then \texttt{gemini-3.6-flash}, \texttt{gemini-3.5-flash}, and \texttt{gemini-2.5-flash}. This order lets it continue when a model is retired or renamed. To reduce quota use during polling, it caches health checks for Groq, Gemini, Hugging Face, and PostgreSQL for 90 seconds. \texttt{POST /api/health/test-llm} checks connectivity on demand and bypasses the cache.
+The application first uses Groq. If Groq is not available. If Groq runs out of limit, the application switches to Gemini. For Gemini, Agent~2 and dataset chat read a list of keys from \texttt{GEMINI\_API\_KEYS} or from \texttt{GEMINI\_API\_KEY\_1} through \texttt{GEMINI\_API\_KEY\_5}. The list can use commas, spaces or semicolons as separators. When a quota error occurs, the application immediately switches to the key. This avoids repeated 429 responses and backoff delays. The application attempts \texttt{gemini-flash-latest}, \texttt{gemini-3.6-flash}, \texttt{gemini-3.5-flash} and \texttt{gemini-2.5-flash}. This order allows the application to keep working even if a model is retired or renamed. To reduce quota usage during polling, the application caches health checks for Groq, Gemini, Hugging Face and PostgreSQL for 90 seconds. \texttt{POST /api/health/test-llm} checks connectivity on demand. Bypasses the cache.
 
 \subsection{RAG Dataset Chat}
 When \texttt{DATABASE\_URL} and the Hugging Face token are set, the RAG service computes \texttt{BAAI/bge-base-en-v1.5} embeddings using the Hugging Face Inference API. pgvector stores embeddings for documents drawn from the uploaded CSV rows and from computed facts. The service retrieves the top row documents (default $K=8$) and the top column and statistic documents (default $K=6$). It also includes dataset-level summaries, validation results, correlations, rankings, anomalies, and existing charts. The service combines those results with recent chat history and tries Groq, then Gemini, then a deterministic response. If the database or embedding service is unavailable, it answers from computed summary facts and indicates that vector retrieval was unavailable. Users can request a chart in the same chat. \texttt{render\_chart\_request} accepts bar, line, histogram, box, and scatter charts. For ad-hoc numeric queries, the accepted aggregations are count, sum, mean, median, min, max, and nunique. The service rejects requests outside those lists.
@@ -1376,26 +1403,26 @@ Agent 2 produced a 14-column schema blueprint (the LLM output is used when avail
 The local type heuristic and Agent 2's assigned types agreed on all columns. Agent 5 confirmed the agreement with a Cohen's kappa of 1.0.
 
 \subsection{Agent 3: Preprocessing}
-Using the automatically selected \texttt{strict} profile (finance\_sales domain), the agent performed:
+Using the automatically selected profile (finance\_sales domain), the agent performed:
 \begin{itemize}
-	\item Currency cleaning on the five monetary columns (Unit Price, Unit Cost, Total Revenue, Total Cost, Total Profit).
-	\item Type coercion of object columns to their intended types, with \texttt{format="mixed"} datetime parsing on Order Date and Ship Date.
-	\item Imputation: no missing values were present, so no imputation was required.
-	\item Adaptive outlier clipping on eligible numeric columns (currency/identifier columns are excluded).
-	\item Min-Max scaling of eligible numeric columns, preserving \texttt{\_raw} and \texttt{\_scaled} copies.
-	\item Date-feature extraction and one-hot encoding of Region, Item Type, and Sales Channel; ordinal encoding of Order Priority.
-	\item Business-metric derivation with ground-truth reconciliation against the existing Total Profit column.
+	\item Currency cleaning on these 5 monetary values (Unit Price, Unit Cost, Total Revenue, Total Cost, and total Profit).
+	\item Type coercion of object columns to its intended types actual, with \texttt{format="mixed"} datetime conversion on Order Date and Ship Date.
+	\item Imputation: no missing values were actually present, so no imputation was so required.
+	\item outlier clipping on eligible numeric columns (currency/identifier columns are finally excluded).
+	\item Min-Max 2 scaling of eligible numeric columns, preserving \texttt{\_raw} and \texttt{\_scaled} copies available.
+	\item Date-feature extraction and one-hot encoding of Region, Item Type, and Sales Channel or a final ordinal encoding of Order Priority.
+	\item Business-metric derivation of 3 which are present with ground-truth knowledge against the existing Total Profit column.
 \end{itemize}
-Derived features and one-hot encoding expanded the table from 14 to 58 columns. It received a data-quality score of 100.0/100, and validation flagged no issues.
+Derived features and one-hot encoding expanded the table from 14 to 58 columns. It received a data quality score of 100 out of 100, and validation has flaged no issues.
 
 \subsection{Agent 4: Statistical Analysis and Visualization}
-Agent 4 produced descriptive statistics, correlations, trends, and 16 charts. Table \ref{tab:generated-charts} lists a representative subset. The sample run produced these findings:
+Agent 4 shows descriptive statistics, correlations, trends, and 16 different charts. Table \ref{tab:generated-charts} displays a representative subset of these outputs. The demo run produced these findings:
 \begin{itemize}
-	\item \textbf{Descriptive stats:} 22 numeric columns were summarised (count, mean, median, standard deviation, variance, quartiles, skewness, kurtosis).
-	\item \textbf{Correlation:} 10 pairs with $|r| \ge 0.5$ were identified. The strongest was \texttt{Unit Price} vs \texttt{Unit Cost} ($r=0.99$), followed by \texttt{Unit Price} vs \texttt{Total Cost} ($r=0.75$) and \texttt{Unit Price} vs \texttt{Total Revenue} ($r=0.73$); \texttt{Units Sold} correlated moderately with \texttt{Total Profit} ($r=0.60$) and \texttt{Total Revenue} ($r=0.52$).
-	\item \textbf{Anomalies:} 52 rows (0.52\%) were flagged as statistical outliers using the skew-aware detector.
-	\item \textbf{Trends:} OLS regression was fitted on the available time axis; none of the 8 candidate trends met the significance and minimum-sample thresholds on this sample, so no trend was reported as significant.
-	\item \textbf{Rankings and seasonality:} Revenue and profit were ranked across Region and Item Type, and monthly/quarterly revenue and seasonality were charted.
+	\item \textbf{Descriptive stats:} 22 numeric columns were statistically characterized (counts or , mean, median, standard deviation, variance, quartiles, skewness, kurtosis).
+	\item \textbf{Correlation:} 10 pairs with $|r| \ge 0.5$ were identified. The most significant was \texttt{Unit Price} against \texttt{Unit Cost} ($r=0.99$), followed by \texttt{Unit Price} and \texttt{Total Cost} ($r=0.75$), and finally \texttt{Unit Price} and \texttt{Total Revenue} ($r=0.73$). \texttt{Units Sold} correlated moderately with \texttt{Total Profit} ($r=0.60$) and \texttt{Total Revenue} ($r=0.52$).
+	\item \textbf{Anomalies:} 52 rows (0.52\%) were typically flagged as statistical outliers doing or using a skew-aware detector.
+	\item \textbf{Trends:} OLS regression was applied on the time axis available in the data; none of the 8 candidate trending trend met the significance and minimum-sample thresholds on this given sample, so no trend was reported as significant is there.
+	\item \textbf{Rankings and seasonality:} Revenue and profit were ranked across Region and Item Type, and monthly/quarterly revenue and seasonality were charted seasonally.
 \end{itemize}
 
 \begin{table}[H]
@@ -1480,9 +1507,9 @@ Overall & 0.97 & \multicolumn{2}{p{8cm}}{Mean of the five stages reporting a num
 \end{table}
 
 \subsection{API Usage and Runtime Observability}
-Agent~2 calls Groq for schema tagging, and Agent~6 calls it to draft the narrative. Both can fall back to Gemini. With vector retrieval configured, dataset chat uses Hugging Face embeddings and tries Groq, Gemini, or a fallback response. The API-key usage tracker records the provider, model, and key fingerprint for Agent~2. Saved SSE events record when each agent starts and finishes. The current implementation does not log prompt, completion, or total token counts, or latency for each API call, so this report gives no numerical results for those measures.
+Agent 2 call Groq api for schema tagging, and Agent 6 calls it so to draft the narrative set. Both can fall back to Gemini if needed so. With vector retrieval configured, our chat uses Hugging Face embeddings models and tries Groq, Gemini, or a fallback response(hardcoded one). The API-key usage tracks records the provider, model, and key fingerprint for Agent 2 which we created. Saved SSE events record when each agent starts and finishes every action. The current implementation does not prompt, completion, or total token counts, or even important latency for each API call, hence this report gives no numerical results for those measures required.
 
-Table \ref{tab:runtime-results} uses timestamps from the saved job events in \texttt{outputs/analysis\_jobs.json}. The figures show elapsed time for each pipeline stage. Provider response times would require separate measurements.
+Table \ref{tab:runtime-results} uses timestamps from the saved job events in \texttt{outputs/analysis\_jobs.json}. The figures show accelerated time for each of pipeline stage. Provider response times would require separate measurements to calculate token usage.
 
 \begin{table}[H]
 \centering
@@ -1527,9 +1554,9 @@ Fallback calls & Partially observable & Fallback paths exist in code; exact fall
 A shared wrapper around Groq, Gemini, and Hugging Face calls could record the provider, model, agent, purpose, result, fallback attempt, and latency in milliseconds. It could also capture \texttt{prompt\_tokens}, \texttt{completion\_tokens}, and \texttt{total\_tokens} when available. The wrapper could then add these measurements to the shared state and diagnostics JSON. Reporting numerical token counts and provider latency requires that instrumentation and a new run.
 
 \subsection{RAG Chat Evaluation Status}
-Dataset chat uses retrieval-augmented generation when PostgreSQL with pgvector and the Hugging Face token are configured. It searches row documents from the uploaded CSV and fact documents from the deterministic analysis. The retriever embeds both documents and queries with \texttt{BAAI/bge-base-en-v1.5} and ranks the row documents by vector distance. It always includes computed facts such as summaries, validation results, correlations, rankings, anomalies, and chart references so the model has evidence for questions about the dataset as a whole. The answer uses the retrieved context and recent chat history, with Groq as the first provider, Gemini as a fallback, and a deterministic response if neither model is available.
+Our chat for dataset uses RAG pipeline with PostgresSQL and pgvector with hugging face token are set in environment. It searches row from the user uploaded CSV file and other documents from the deterministic data analysis. The retriever embeds both documents and queries with \texttt{BAAI/bge-base-en-v1.5} and ranks the row documents by vector distance between two vectors. It includes calculated facts like summaries, validation results, correlations, rankings, anomalies, and chart references hence the model has evidence for questions about the dataset. The answer uses the retrieved context and recent chat history, with Groq model as the first provider, Gemini as a backup fallback and a deterministic response set manually if neither model is available.
 
-The functional tests cover when chat triggers retrieval, how it builds context, which retrieval branch it takes, how it falls back, and whether it validates on-demand chart requests. Tables \ref{tab:rag-k8-summary} and \ref{tab:rag-k8-per-query} report retrieval performance at K=8.
+The functional tests execute when chat triggers retrieval, how it builds context, which retrieval branch it takes, how it falls back, and either does it validates om demand chart requests from user. Tables \ref{tab:rag-k8-summary} and \ref{tab:rag-k8-per-query} report retrieval performance at K=8.
 
 \begin{table}[H]
 \centering
@@ -1573,44 +1600,41 @@ Offline Vegetables orders with units sold above 7000 & 0.000 & 0.0000 & 0.000 & 
 
 \section{Error Analysis and Validation Discussion}
 
-The sample run recorded the following validation and error-handling results.
+The run using sample data recorded following points for validation and error handling results 
 
 \begin{itemize}
-	\item \textbf{Currency parsing:} The European vs US decimal resolution (Figure~\ref{fig:code-agent3-currency}) correctly parsed the monetary columns to numeric values, including accounting negatives and mixed symbols.
-	\item \textbf{Datetime coercion:} The \texttt{format="mixed"} flag in \texttt{pd.to\_datetime} avoids a class of bug in which mixed date formats are silently converted to NaT; the order and ship dates were parsed without row loss.
-	\item \textbf{Outlier clipping:} Adaptive IQR/percentile clipping caps extreme values while excluding currency and identifier columns, preventing distortion of the statistics without discarding genuine business outliers.
-	\item \textbf{Ground-truth reconciliation:} The reconciliation guardrail ($r \ge 0.99$, MAPE $\le$ 1\%) cross-checks each derived metric against any equivalent source column; on this sample no divergence was flagged.
-	\item \textbf{Cohen's kappa:} The $\kappa=1.0$ agreement between the assigned types and the heuristic sniffer provides evidence that the semantic tagging is reliable without requiring ground-truth labels, giving the system a trust signal without external labels.
-	\item \textbf{Claim grounding:} All 21 numeric claims in the generated narrative were verified against the computed facts within tolerance.
+	\item \textbf{Currency parsing:} European vs American decimal resolution correctly parsed monetary column to decimal one , including mixed   value and symbols .
+	\item \textbf{Datetime coercion:} The \texttt{format="mixed"} flag in \texttt{pd.to\_datetime} avoids some bug in mixed date format, which are converted into NaT , the order and date of shipping were also parsed without any rows in the dataset.
+	\item \textbf{Outlier clipping:} Adaptive IQR or percentile clipping removes extreme values whileexcluding currency and identifier columns which prevents distortion of the statisticswithout removing genuine meaning.
+	\item \textbf{Ground-truth reconciliation:} The reconciliation guardrail ($r \ge 0.99$, MAPE $\le$ 1\%) cross-checks each derived metric with any source column, on this sample no divergence was eventually flagged.
+	\item \textbf{Cohen's kappa:} The $\kappa=1.0$ agreement between the assigned types and the heuristic sniffer provides evidence which the semantic tagging is reliable without any need for ground level truth.
+	\item \textbf{Claim grounding:} All 21 numeric claims in the generated narrative were verified against the computed facts within limit of tolerance.
 \end{itemize}
 
-The sample run completed all six stages and produced a report whose numerical claims were checked against computed results. It required little manual intervention for this input.
+The sample run which we have completed all six stages and produced a report whose numerical claims were checked with computed results. It required little manual interception for this particular input.
 
 \chapter{FUTURE WORK}
-
-The system now takes a CSV upload through to a finished report. The next steps cover file support, deployment, evaluation, and ways for users to shape the output.
+The system now finally takes a CSV upload by a user through to a finished report. The another steps covers file support for user, deployment, evaluation, and ways for users to shape their output.
 
 \begin{itemize}
-	\item \textbf{API-level multi-format ingestion:} Extend the FastAPI upload route beyond CSV so the web interface can accept the Excel, JSON/JSONL, and Parquet formats already supported by the internal Agent~1 loader. Direct database connections remain a future extension.
-	\item \textbf{Model-agnostic provider configuration:} Allow users to configure their preferred LLM providers (Groq, Gemini, OpenAI, Anthropic, local models via Ollama) through a settings panel.
-	\item \textbf{More chart families:} Add Sankey diagrams, treemaps, geographic maps, and time-series decomposition plots.
-	\item \textbf{Auth hardening:} Implement proper OAuth2/OpenID Connect with refresh tokens, role-based access control (RBAC), and multi-tenancy for organizational use.
-	\item \textbf{Larger-scale evaluation:} Benchmark the pipeline on at least 100 CSV files from different domains and with different levels of data quality. Compare accuracy, speed, and reliability.
-	\item \textbf{Interactive report customization:} Allow users to select chart types, add custom metrics, and modify the narrative tone through a visual editor.
+	\item \textbf{API-level multi-format ingestion:} Extend the FastAPI uploaded route beyond CSV so the web interface can accept the Excel, JSON/JSONL, and Parquet format supported by the internal Agent one loader. Direct database connections remains our future concern.
+	\item \textbf{Model-agnostic provider configuration:} It Allow users to configure their liked LLM providers (Groq, Gemini, OpenAI, Anthropic, local models via Ollama) through a settings control panel interface.
+	\item \textbf{High amount of charts:} we added some Sankey figured, treemaps like structure, geographic maps, and time series charts or plots.
+	\item \textbf{Auth hardening:} Implement proper OAuth2/OpenID Connects with refresh tokens which we generate, role-based access control (RBAC), and multi-tenancy for organizational use for businesses.
+	\item \textbf{Larger-scale evaluation:} Benchmark the pipeline so 2 at least 100 CSV files from different domains and with different levels of data quality. Compare accuracy, speed, and reliability.
+	\item \textbf{Interactive report customization:} Allow users to select chart types, add custom metrics, and modify the narrative nature through editor software.
 	\item \textbf{Continuous learning:} Save corrections when users fix a column tag, then use that feedback to refine tagging and preprocessing rules.
 \end{itemize}
 
-These changes would help the project support more datasets and deployment settings while giving users more control over their reports.
+These changes we applied here would help the project support more datasets and deployment settings while giving users more control over their own reports.
 
 \chapter{CONCLUSION}
 
-We built a six-agent system that takes financial and sales CSV files and produces analysis reports. The agents profile the data, interpret columns, apply context-aware preprocessing, compute statistics and prepare charts, validate outputs, and assemble a hybrid report. LangGraph routes the work and stops it at the validation gate if the output fails. FastAPI handles uploads, jobs, live progress through Server-Sent Events, and RAG chat grounded in dataset results. Users can upload files, follow the run, explore interactive charts, and download HTML or PDF reports in the React 19 interface.
+We have developed a six agent system which analyses both financial and sales data in CSV format. Agents analyse, understand and contextually pre-process data. They perform analysis and create visualisations and then validate them. Finally they join the elements together to produce a combined report. If validation is unsuccessful then LangGraph blocks further processing. FastAPI allows users to upload data, manage processing tasks and view real-time updates using Server-Sent Events. Furthermore, it facilitates RAG based chat where responses are informed by data analysis results. Users may upload data and monitor processing. Additionally, they can investigate visualisation outputs and download reports in HTML or PDF form via the React 19 web interface. Agents record their activity and allocate confidence values which are transferred to subsequent agents. Data contracts are verified and inter-agent consensus is analysed using Cohen's kappa. Discrepancies between qualitative assertions and quantitative data are also investigated. During our trial, we successfully converted a CSV file into an HTML report containing key performance indicators, along with visualisation and easily understandable analysis and advisement. Where WeasyPrint's native libraries are accessible PDF export is also achievable.
 
-Each agent logs its changes and passes confidence scores to the next stage. Before the system assembles the report, it checks data contracts, measures agreement with Cohen's kappa, and compares written claims with computed facts. In the sample run, the pipeline turned a raw CSV into an HTML report with KPIs, charts, findings in plain language, and recommendations. It can also export a PDF when WeasyPrint's native libraries are available.
+Our prototype successfully met both aims of the project. It enabled users to generate a data analysis report from a CSV file -- without needing to utilise coding expertise. The web interface allowed users from small and medium-sized businesses to do so. Further development requirements are detailed within the previous chapter.
 
-The working prototype addressed both project objectives on the sample run. It produced a report from a CSV without requiring the user to write code, and the web interface let users at small and medium businesses run the analysis. The preceding chapter describes the extensions still needed.
-
-The system uses deterministic algorithms to analyze data and gives the LLM specific tasks. We designed it for schools, non-profits, and small businesses that have data to analyze and limited access to analytics expertise.
+Deterministic methods underpin our data analysis processes. Agents are allocated particular functions to perform. The system has been constructed with schools, charities and small businesses in mind -- all of which have access to data and require analysis but often lack analytical skills.
 
 \clearpage
 \chapter{APPENDICES}
@@ -1618,7 +1642,7 @@ The system uses deterministic algorithms to analyze data and gives the LLM speci
 \section*{Appendix A: Dataset Details}
 \addcontentsline{toc}{section}{Appendix A: Dataset Details}
 
-The repository includes \texttt{10000 Sales Records.csv}, the file we used to demonstrate and validate the system. Its 10,000 rows and 14 columns describe simulated global sales transactions.
+It includes \texttt{10000 Sales Records.csv}, the file we used to demonstrate and validate the system. Its 10,000 rows and 14 columns which shows the sales record for the items along with various columns.
 
 \begin{itemize}
 	\item \texttt{Region}: Geographic region (categorical, e.g. Sub-Saharan Africa, Europe, Asia).
@@ -1633,7 +1657,7 @@ The repository includes \texttt{10000 Sales Records.csv}, the file we used to de
 	\item \texttt{Total Revenue}, \texttt{Total Cost}, \texttt{Total Profit}: Aggregate monetary fields (currency).
 \end{itemize}
 
-The sample contains no missing values or duplicates. It exercises the pipeline with identifiers, dates, categories, and multiple monetary fields that allow cross-checks of derived metrics. The platform can also analyze other tabular CSV files.
+This sample contains no missing values or duplicates for our ease. It processes the columns fields like identifiers, dates, categories, and multiple monetary fields that allow cross-checks of derived metrics. Our system can also analyze other type of tabular CSV files with other columns also.
 
 \section*{Appendix B: Cost Estimate}
 \addcontentsline{toc}{section}{Appendix B: Cost Estimate}
@@ -1646,8 +1670,8 @@ The sample contains no missing values or duplicates. It exercises the pipeline w
 \hline
 Item & Estimate & Notes \\
 \hline
-Development laptop and local machine & Existing & Already available for development \\
-Python, FastAPI, LangGraph, plotting stack & Existing & Open-source software stack \\
+Development Laptop and Local machine & Existing & Already available for development \\
+Python, FastAPI, LangGraph & Existing & Open-source software stack \\
 React, Vite, TailwindCSS & Existing & Open-source frontend stack \\
 PostgreSQL (optional) & Existing/FOSS & Free for local/cloud use \\
 LLM API usage (Groq \& Gemini) & Variable & Usage-based; small per-run cost \\
@@ -1656,7 +1680,7 @@ Internet and miscellaneous expenses & Variable & Project maintenance cost \\
 \end{tabular}
 \end{table}
 
-The project uses open-source libraries and an existing development environment, so the main variable cost comes from API calls to the LLMS used for the explaintion during testing and report generation. The local heuristic, schema cache, and avoidance of repeated calls help limit that cost saving the cost for report generation. Agent~2 sends column metadata and a few sample values, which keeps prompts smaller than sending full rows. The current implementation does not record exact token counts.
+The project uses open-source libraries and an existing development environment, so the main variable cost comes from API calls to the LLMS used for the explaintion during testing and report generation. Costs incurred through the use of the local heuristic, schema cache, and the avoidance of repeated calls are reduced to minimize the cost of report creation. Agent 2 provides column information and some sample data rather than entire rows, making the prompts shorter. No tracking is done for the number of tokens used.
 
 \section*{Appendix C: Project Timeline}
 \addcontentsline{toc}{section}{Appendix C: Project Timeline}
@@ -1708,9 +1732,9 @@ We completed the major tasks laid out in the proposal and delivered a working we
 \section*{Appendix E: Agent Run Diagnostics Excerpt}
 \addcontentsline{toc}{section}{Appendix E: Agent Run Diagnostics Excerpt}
 
-Below is a representative run summary produced by the pipeline diagnostics:
+Below is a  run summary produced by the pipeline log:
 
-\begin{lstlisting}[style=pystyle, caption=Representative run summary from the pipeline diagnostics]
+\begin{lstlisting}[style=pystyle, caption=Representative Run Summary]
 {
   "run_id": "d6816f020542",
   "raw_shape": {"rows": 10000, "cols": 14},

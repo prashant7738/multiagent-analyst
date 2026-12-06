@@ -313,13 +313,13 @@ Requests for permission to copy or use this project material, in whole or in par
 
 \section{Overview}
 
-The platform runs six specialized agents in sequence. They share a \texttt{GraphState} object that stores intermediate results and metadata. Each agent has a defined responsibility, which makes the stages easier to test and isolate when a failure occurs.
+The six agents run in sequence and store their intermediate results and metadata in a shared \texttt{GraphState} object. Each agent has a defined task, so we can test stages separately and isolate failures.
 
 \section{Data Flow and Shared State}
 
-Agent 1 begins with raw CSV data. It profiles column distributions, detects implicit missing values encoded as sentinels, and identifies column relationships. The structural profile and cached DataFrame pass to Agent 2. Agent 2 infers semantic meaning for each column using heuristics and optional LLM consultation, producing a schema blueprint with confidence scores. Agent 3 cleans the data according to the schema: it handles missing values, detects and clips outliers, derives business metrics, and logs every transformation. Agent 4 analyzes the cleaned data statistically and generates chart specifications. Agent 5 validates data integrity against business rules and computes quality metrics. Agent 6 combines all prior results into a final report with LLM-generated narrative and visual insights.
+Agent 1 reads the raw CSV, profiles column distributions, flags sentinel values that stand for missing data, and identifies relationships between columns. It passes the profile and cached DataFrame to Agent 2, which uses heuristics and optional LLM calls to infer column meanings and assign confidence scores in a schema blueprint. Agent 3 follows that blueprint to handle missing values, detect and clip outliers, and derive business metrics. It logs every change. Agent 4 computes statistics and prepares chart specifications. Agent 5 checks the data against business rules and calculates quality metrics. Agent 6 assembles the results into a report with charts and an LLM-generated narrative.
 
-The agents use deterministic processing except where they call an LLM. A streaming API reports pipeline progress as each stage runs.
+Processing is deterministic outside the LLM calls. The streaming API reports progress as each stage runs.
 
 % ============================================================================
 % CHAPTER 2: AGENT IMPLEMENTATIONS
@@ -333,11 +333,11 @@ Agent 1 ingests raw CSV files and produces a structural understanding of the dat
 
 \subsection{Distribution Analysis}
 
-Agent 1 classifies numeric columns by computing skewness and kurtosis. Right-skewed columns have positive skewness greater than 1. Normal columns satisfy both $|\text{skewness}| \leq 0.5$ and $|\text{kurtosis}| \leq 1$. All others are symmetric. This classification drives downstream outlier-clipping strategy: percentile bounds for skewed data, IQR $1.5\times$ for normal data.
+Agent 1 uses skewness and kurtosis to classify numeric columns. It labels a column right-skewed if its skewness exceeds 1 and normal if $|\text{skewness}| \leq 0.5$ and $|\text{kurtosis}| \leq 1$. It labels the remaining columns symmetric. The preprocessor uses percentile bounds for skewed columns and the $1.5\times$ IQR rule for normal columns.
 
 \subsection{Implicit Missingness Detection}
 
-Some datasets encode missing values as special numbers or strings. Numeric columns are checked against common sentinels: -999, -9999, -99, -1, 999, and others. Text fields match patterns like ``n/a'', ``none'', ``missing'', ``\#n/a''. Agent 1 flags these per-column with affected row counts. This catches quality issues that simple null checks miss, especially in financial data where -999 is standard practice.
+A missing value can appear as a number or a string instead of a null. Agent 1 checks numeric columns for sentinel values such as -999, -9999, -99, -1, and 999. It also checks text fields for markers such as ``n/a'', ``none'', ``missing'', and ``\#n/a''. It records the number of affected rows in each column. A null check alone would miss these entries, including -999 in financial data.
 
 \subsection{Column Relationships}
 
@@ -353,11 +353,11 @@ Agent 2 tries Groq API first, then Gemini. For Gemini, users supply multiple API
 
 \subsection{Schema Confidence Scores}
 
-Each semantic tag receives a confidence score (0--100) based on whether the LLM tag matches the heuristic type detector, accounting for dtype, sample values, and missing rates. Low-confidence tags flag columns needing human review.
+Agent 2 scores each semantic tag from 0 to 100 by comparing the LLM's tag with the local heuristic result. The comparison accounts for the data type, sample values, and missing-value rate. A low score flags the column for human review.
 
 \subsection{LLM Batching for Wide Schemas}
 
-Datasets with 100+ columns are split into batches to avoid token-limit truncation. If an LLM response truncates or fails to parse, the batch size halves recursively. This handles wide datasets without manual column exclusion.
+Agent 2 batches schemas with at least 100 columns to stay within the model's token limit. If the response is truncated or cannot be parsed, it halves the batch size and repeats the process as needed. Users can keep all columns in wide datasets.
 
 \section{Agent 3: Data Cleaning}
 
@@ -381,7 +381,7 @@ Every transformation logs before/after null counts, parse failure rates, range-c
 
 \subsection{Row Safety Checks}
 
-Deduplication and filtering include safeguards. If a single step removes more than 50\% of rows, the pipeline stops with a diagnostic message, preventing silent data loss from bugs.
+The pipeline stops and reports which step caused the loss if deduplication or filtering removes more than 50\% of the rows in one step.
 
 \section{Agent 4: Statistical Analysis and Chart Planning}
 
@@ -422,7 +422,7 @@ Agent 5 validates data against business rules and computes quality metrics.
 
 \subsection{Temporal Logic Validation}
 
-Impossible date sequences flag data defects: orders before creation dates, shipments before orders, deliveries before shipments.
+Agent 5 flags orders dated before creation, shipments dated before the corresponding order, and deliveries dated before shipment.
 
 \subsection{Formula Reconciliation}
 
@@ -476,7 +476,7 @@ The platform loads CSV and Excel files and handles common format inconsistencies
 
 \subsection{Mixed Delimiters}
 
-The CSV reader handles rows with inconsistent delimiters (comma vs. semicolon). When field counts mismatch, the reader attempts to reconstruct rows using both delimiters.
+The CSV reader can handle inconsistent use of commas and semicolons. If a row has the wrong number of fields, the reader tries both delimiters to reconstruct it.
 
 \subsection{Multi-Encoding Fallback}
 
@@ -531,7 +531,7 @@ The ColumnLedger records before-and-after null counts, parse and range-check fai
 
 \section{Dataset Q\&A Service}
 
-After analysis completes, users ask questions about the data. The chat service builds topic-scoped context from relevant sections (correlation, trend, ranking) based on detected question topics, then queries the LLM with grounded facts to prevent hallucination.
+Users can ask questions once the analysis finishes. The chat service identifies the topic and passes the relevant correlations, trends, or rankings to the LLM. This gives the model computed facts to use in its answer.
 
 \subsection{On-Demand Charts}
 
@@ -613,7 +613,7 @@ Sushil Bhatta (THA080BCT048)
 \phantomsection
 
 \begin{small}
-This project describes a multi-agent application for analyzing financial and sales CSV data and producing reports with charts and plain-language findings. A LangGraph pipeline coordinates six stages: structural profiling, semantic tagging, preprocessing, statistical analysis, output validation, and report generation. The FastAPI backend handles uploads, analysis jobs, persistence, and live progress updates through Server-Sent Events (SSE). The React 19 frontend lets users monitor analyses, inspect interactive charts, download HTML or PDF reports, and ask questions through retrieval-augmented generation (RAG) chat. The application accepts tabular CSV files. In the sample run, it processed a sales dataset and produced KPI summaries, correlations, trend analyses, anomaly results, and validation findings. It records preprocessing actions, tracks confidence across stages, checks data contracts, and verifies narrative claims against computed facts. The prototype combines deterministic analysis with bounded LLM calls for small and medium organizations.
+We built a tool for small and medium organizations that turns financial and sales CSV files into reports with charts and plain-language findings. LangGraph coordinates six stages: structural profiling, semantic tagging, preprocessing, statistical analysis, output validation, and report generation. The platform uses deterministic analysis and limits where it calls an LLM. It records preprocessing steps, tracks confidence across stages, checks data contracts, and compares narrative claims with computed facts. In a sample run on sales data, it reported KPIs, correlations, trends, anomalies, and validation results. The FastAPI backend handles uploads, jobs, persistence, and progress updates through Server-Sent Events (SSE). In the React 19 interface, users can follow a run, explore charts, download HTML or PDF reports, and ask questions through retrieval-augmented generation (RAG) chat.
 \end{small}
 
 \vspace{1em}
@@ -684,11 +684,11 @@ This project describes a multi-agent application for analyzing financial and sal
 
 \section{Background}
 
-Organizations use data in health, agriculture, education, and commerce. In Nepal, the Digital Nepal Framework prioritizes data use in governance, yet many organizations, particularly outside the Kathmandu Valley, still manage spreadsheets manually. Their data often goes unanalyzed because common tools require query-language, schema-design, or statistical skills. Enterprise platforms can also be costly for donor-funded non-governmental organizations (NGOs) and municipal bodies. Large Language Models (LLMs) can interpret column meanings and explain statistical findings in natural language, while orchestration frameworks such as LangGraph support stateful, multi-step workflows \cite{dwivedi2023}. This project combines these capabilities to automate profiling, cleaning, analysis, and reporting.
+Nepal's Digital Nepal Framework prioritizes the use of data in governance. Data also inform work in health, agriculture, education, and commerce, yet many organizations, particularly outside the Kathmandu Valley, still manage spreadsheets by hand. Those records can go unanalyzed when the available tools require skills in query languages, schema design, or statistics. Enterprise platforms can also be costly for donor-funded non-governmental organizations (NGOs) and municipal bodies. Large Language Models (LLMs) can infer what columns represent and explain statistical findings in plain language. LangGraph can coordinate the steps in a workflow and carry their results forward \cite{dwivedi2023}. We combine these capabilities to automate profiling, cleaning, analysis, and reporting.
 
 \section{Motivation}
 
-This project is motivated by the following problems:
+Several barriers make spreadsheet analysis difficult for the organizations this project serves.
 
 \begin{itemize}
 	\item Despite the availability of data, many organizations lack the technical expertise required to analyze and interpret it effectively.
@@ -699,9 +699,9 @@ This project is motivated by the following problems:
 
 \section{Problem Definition}
 
-Organizations collect sales records, transaction logs, expense sheets, and customer data, but often lack an efficient way to turn them into decision-ready findings.
+Organizations collect sales records, transaction logs, expense sheets, and customer data. Turning those records into findings they can act on often takes more time or expertise than they have.
 
-Existing challenges:
+The workflow faces the following problems.
 
 \begin{enumerate}
 	\item \textbf{Manual workflows:} Staff clean data, calculate metrics, build charts, and compile reports by hand; this work can take days or weeks.
@@ -712,11 +712,11 @@ Existing challenges:
 
 \end{enumerate}
 
-The project builds a system that analyzes sales and financial CSV files and produces reports with auditable findings, trends, and recommendations.
+We built a system that reads sales and financial CSV files and produces a report with findings, trends, and recommendations that users can check against the analysis.
 
 \section{Objectives}
 
-The primary objectives of this project are:
+We set two objectives for the project.
 
 \begin{enumerate}
 	\item Develop a multi-agent system that analyzes sales and financial data and generates reports, trend summaries, and recommendations without requiring users to write code.
@@ -750,42 +750,42 @@ The primary objectives of this project are:
 
 \section{Report Organization}
 
-The rest of this report is organized as follows. Chapter 2 reviews related work on BI platforms, AI-assisted analytics, automated visualization, and multi-agent frameworks, then identifies the research gap addressed by this project. Chapter 3 covers requirements, feasibility, dataset analysis, and implementation status. Chapter 4 explains the Qwen3-27B language model and the LLM inference process used in the system. Chapter 5 describes the system architecture, including the LangGraph pipeline, shared state, reliability propagation, backend services, and frontend workflow. Chapter 6 explains the implementation of the six agents, the FastAPI backend, and the React frontend. Chapter 7 reports the results from a complete run on the sample dataset, including tables, charts, and validation metrics. Chapter 8 lists planned extensions. Chapter 9 summarizes the project's contributions. The appendices include technical details, cost estimates, the timeline, and sample outputs.
+Chapter 2 reviews BI platforms, AI-assisted analytics, automated visualization, and multi-agent frameworks, and describes the gap this project addresses. Chapter 3 covers requirements, feasibility, the dataset, and implementation status. Chapter 4 explains Qwen3-27B and the inference process. Chapters 5 and 6 describe the LangGraph pipeline, shared state, reliability tracking, and frontend and backend design, followed by the implementation of the six agents and web application. Chapter 7 presents the sample run, with tables, charts, and validation metrics. Chapters 8 and 9 cover future work and conclusions. The appendices contain technical details, cost estimates, the project timeline, and sample outputs.
 
 \chapter{LITERATURE REVIEW}
 
 \section{Traditional Data Analytics Platforms}
-Business Intelligence platforms such as Microsoft Power BI, Tableau, and Google Looker Studio provide data connectors, dashboards, and reports for tracking performance. They still require users to prepare data, understand schemas, and configure dashboards. Licensing and infrastructure costs can also limit adoption by smaller businesses, schools, non-profit organizations, and municipalities. These tools primarily present results; users often interpret them themselves. Dwivedi et al. discuss how large language models support natural-language interaction, analysis, and decision support \cite{dwivedi2023}.
+Microsoft Power BI, Tableau, and Google Looker Studio connect to data sources and provide dashboards and reports for tracking performance. Users still need to prepare the data, understand its schema, configure dashboards, and interpret the results. Licensing and infrastructure costs can also put these tools out of reach for some small businesses, schools, non-profits, and municipalities. Dwivedi et al. discuss how large language models can support analysis and decision-making through natural-language interaction \cite{dwivedi2023}.
 
 \section{AI-Assisted Analytics and Large Language Model-Based Data Analysis}
 LLMs let users ask questions about data in natural language \cite{dwivedi2023}. Tools such as ChatGPT with Code Interpreter can accept datasets and return code, charts, statistical analysis, and explanations \cite{openai2024}. Recent research also applies LLMs to data cleaning, exploration, visualization, and report generation \cite{sun2024}.
 
-These systems have limits: results can vary with prompt wording, and single-agent tools may lack a fixed workflow or independent checks. Generated code can contain errors or omit steps \cite{liu2023chatgpt, maynez2020faithfulness}. A staged workflow can separate computation, validation, and reporting. Retrieval-augmented generation (RAG) grounds responses in retrieved sources \cite{lewis2020rag}; this project uses it for dataset chat and combines it with claim checks for generated reports.
+Small changes in prompt wording can produce different results, and single-agent tools may lack a fixed workflow or independent checks. Generated code can contain errors or skip steps \cite{liu2023chatgpt, maynez2020faithfulness}. We separate computation, validation, and reporting into stages. The dataset chat uses retrieval-augmented generation (RAG) to ground answers in retrieved evidence \cite{lewis2020rag}, and the reporting stage checks generated claims against computed facts.
 
 \section{Automated Data Visualization from Tabular/CSV Data}
-Several studies have examined automated visualization generation from structured datasets. Data2Vis \cite{dibia2019} proposed a sequence-to-sequence neural architecture that translates datasets into Vega-Lite visualization specifications. VizML \cite{hu2019} used machine learning to learn visualization design choices from more than one million dataset-visualization pairs. Draco \cite{moritz2018} represented visualization design knowledge as logical constraints for recommending visual encodings. DeepEye \cite{luo2018} automated chart generation and ranking. These studies support the use of an analysis agent that selects visualizations from the structure and semantics of tabular data.
+Data2Vis \cite{dibia2019} proposed a sequence-to-sequence model that translates datasets into Vega-Lite visualization specifications. VizML \cite{hu2019} learned visualization design choices from more than one million dataset-visualization pairs. Draco \cite{moritz2018} encoded design rules as logical constraints to recommend visual encodings. DeepEye \cite{luo2018} generated and ranked charts automatically.
 
-These systems treat visualization as a recommendation or generation task. The project applies that approach to cleaned tables, selecting report charts from dataset structure and statistical signals.
+Our analysis agent applies the same general idea to cleaned tables. It selects report charts using the structure and meaning of the columns and the statistical results.
 
 \section{Agentic AI Frameworks and Multi-Agent Systems}
 Frameworks such as LangGraph, CrewAI, and AutoGen coordinate multiple agents on larger tasks \cite{langchain2024, wu2023}. They divide work across agents rather than asking one assistant to perform every step.
 
-LangGraph supports stateful workflows with conditional routing and checkpointing. AutoGen focuses on agent-to-agent conversation, while CrewAI organizes task delegation through roles. These tools are useful when a system needs planning, coordination, and repeatable execution.
+LangGraph carries state across steps and supports conditional routing and checkpointing. AutoGen coordinates agents through conversation, and CrewAI assigns work through roles. These features support planning, coordination, and repeatable execution.
 
 Wu et al. report that structured multi-agent conversations can help with tasks such as coding, mathematics, question answering, and decision support \cite{wu2023}. Much of this work focuses on software engineering, search, Q\&A, or general reasoning. This project instead applies orchestration to a fixed analytics workflow that combines deterministic statistics with language-model interpretation and reporting.
 
 \section{Existing Research on Automated Data Analysis Systems}
-Researchers have explored artificial intelligence methods for making data analytics easier to use. These systems combine machine learning, large language models, and natural language processing to support data exploration, visualization, and interpretation.
+Work on automated data analysis uses machine learning, large language models, and natural language processing to help users explore data, build charts, and interpret results.
 
 Sun et al. proposed LAMBDA, a Large Model Based Data Agent that uses specialized AI agents for data analysis \cite{sun2024}. The agents follow natural language instructions for tasks such as code generation, statistical analysis, and visualization. Their results show that coordinated agents can improve accuracy and dependability compared with single-agent approaches \cite{sun2024}.
 
-Even with this progress, many systems cover only part of the analytics process. Statistical tools are powerful but difficult for non-technical users. LLM tools are more accessible, but their outputs can change with prompt wording. Many tools also work in isolation rather than covering the full process from preprocessing to report generation.
+Many systems cover only part of the work. Statistical tools can be difficult to use without training, while LLM tools offer a more accessible interface whose results can vary with the prompt. Tools that run in isolation also leave users to connect preprocessing, analysis, and reporting themselves.
 
-This leaves room for a multi-agent system that can provide reliable and repeatable data analysis across the full workflow.
+The remaining problem is how to make the entire workflow repeatable and reliable.
 
 \section{Research Gap and Project Positioning}
 The reviewed literature shows a gap in multi-agent data processing systems that combine deterministic analytical algorithms with LLM-based reasoning in one reliable analytics pipeline \cite{sun2024, wu2023}. Traditional BI tools require user involvement and technical skill \cite{dwivedi2023}. LLM-based systems improve accessibility, but they do not automatically provide reproducibility, auditability, or structured execution \cite{liu2023chatgpt, maynez2020faithfulness}. Multi-agent frameworks provide orchestration, but they are used more often for software engineering and general reasoning than for autonomous data analytics and reporting \cite{wu2023, langchain2024}.
-This project proposes a LangGraph-based multi-agent analytics system in which specialized agents perform data ingestion, preprocessing, analysis, visualization, validation, and report generation. Deterministic methods handle statistical computation, while LLM-based stages generate schema meaning and explanations. The goal is to improve reproducibility, accessibility, and automation for educational institutions, small businesses, and non-technical users.
+We use LangGraph to coordinate agents for ingestion, preprocessing, analysis, visualization, validation, and reporting. The system computes statistics deterministically and uses LLMs to interpret columns and write explanations. We aim to make the process repeatable and accessible to schools, small businesses, and users without analytics training.
 
 \chapter{REQUIREMENT ANALYSIS}
 
@@ -827,13 +827,13 @@ The system is built on a Python backend with a React frontend. Main software com
 \section{Feasibility Study}
 
 \subsection{Technical Feasibility}
-The project uses mature open-source libraries and cloud-based LLM APIs. Python libraries such as Pandas, Scikit-learn, and LangGraph provide the data processing and orchestration foundation. Groq and Gemini APIs remove the need for local GPU infrastructure, so the system can run on standard cloud VMs or local machines with internet access. The React frontend runs in the browser, which supports cross-platform use.
+The project uses open-source libraries for data processing and orchestration. Pandas and Scikit-learn handle the data, while LangGraph coordinates the pipeline. Groq and Gemini run inference remotely, so an ordinary cloud VM or an internet-connected local machine can run the application without a GPU. The React interface runs in a browser across platforms.
 
 \subsection{Operational Feasibility}
-The web interface lowers the entry barrier. Users can upload a CSV file and receive an analytical report without writing code or using statistical software. The system is designed for self-service use, reducing dependence on specialized analysts.
+Users upload a CSV file and receive a report in the browser. They can run the analysis themselves without writing code, learning statistical software, or relying on a specialist for each report.
 
 \subsection{Economic Feasibility}
-The main variable cost is LLM API usage. Deterministic fallback mechanisms and heuristic tagging reduce the need to call the LLM for every operation. The core stack, including Python, FastAPI, React, and PostgreSQL, is open source, so there are no software licensing fees for those components. For small to medium organizations, API usage cost is expected to be lower than the labor cost of repeated manual analysis.
+LLM calls are the main variable cost. The system uses heuristic tags and deterministic fallbacks to limit those calls. Python, FastAPI, React, and PostgreSQL carry no software licensing fees. For small and medium organizations, we expect API charges to cost less than the labor needed to repeat the analysis manually.
 
 \section{Dataset Analysis}
 The system accepts arbitrary tabular CSV files of financial and sales data. For validation and demonstration, the repository includes \texttt{10000 Sales Records.csv}. This sample contains 10,000 rows and 14 columns representing simulated global sales transactions. Its columns are:
@@ -877,7 +877,7 @@ Semantic tagging uses the \texttt{qwen/qwen3.6-27b} Transformer model through th
 
 \section{Large Language Model Theory}
 
-A Large Language Model is a neural network trained to model the probability distribution of natural language. Given a sequence of previous tokens, it estimates the most likely next token. In this project, the model is used as a structured reasoning component, not as an unrestricted prose generator. It reads column metadata and returns a strict JSON schema blueprint.
+A large language model is a neural network that learns a probability distribution over language. Given the tokens it has seen so far, it estimates which token is likely to come next. Here, Agent 2 sends column metadata to the model and requires a JSON response that follows the schema blueprint.
 
 \subsection{Decoder-Only Transformer Architecture}
 Earlier sequence models such as RNNs and LSTMs processed tokens one step at a time, which made training slow and long-range relationships hard to capture. The Transformer replaces recurrence with a self-attention mechanism that relates every token to every other token in parallel \cite{vaswani2017}. Text-generation models such as the Qwen family use a \emph{decoder-only} Transformer: a stack of identical blocks in which a causal mask allows the prediction at position $t$ to attend only to positions $1$ to $t$. This left-to-right constraint makes the model autoregressive, generating one token at a time.
@@ -888,7 +888,7 @@ Raw text is first split into subword tokens, each mapped to an integer index in 
 x = E(\text{token})
 \label{eq:embed}
 \end{equation}
-Because self-attention is order-agnostic, a positional encoding is added to each embedding so the model can distinguish tokens by position as well as identity. In this project, the prompt containing column names, inferred types, and sample values is tokenized and embedded in exactly this way before inference.
+Self-attention alone does not encode token order. Adding positional encoding to each embedding gives the model information about where a token appears as well as what it represents. Before inference, the model tokenizes and embeds the prompt containing the column names, inferred types, and sample values.
 
 \subsection{Self-Attention}
 Self-attention lets each token gather information from other tokens. Three projections are formed from the input: queries $Q$, keys $K$, and values $V$, and they are combined using scaled dot-product attention:
@@ -915,7 +915,7 @@ The model predicts the next token conditioned on all previous tokens and generat
 
 \section{Groq API and LLM Inference Architecture}
 
-The LLM backend calls \texttt{qwen/qwen3.6-27b} through Groq's OpenAI-compatible REST interface. Groq runs Transformer models on Language Processing Units (LPUs), custom processors designed for autoregressive generation. If Groq is unavailable, the system can fall back to Gemini or a locally generated schema blueprint.
+The backend calls \texttt{qwen/qwen3.6-27b} through Groq's OpenAI-compatible REST interface. Groq runs the Transformer on Language Processing Units (LPUs), processors designed for autoregressive generation. If Groq is unavailable, the system can use Gemini or generate a schema blueprint locally.
 
 \subsection{Why the Groq API Is Used}
 The Groq API was selected over local inference runtimes for three reasons.
@@ -981,7 +981,7 @@ Agent~2 is loosely coupled to the model provider. The LLM interaction is isolate
 \chapter{SYSTEM ARCHITECTURE AND METHODOLOGY}
 
 \section{Overall Pipeline}
-The backend pipeline is built as a directed sequence of agents using LangGraph's \texttt{StateGraph}. Each agent reads the current \texttt{GraphState}, writes its outputs back into that state, and passes the result to the next step. This makes the workflow easier to inspect and debug. Conditional edges control whether execution continues, based on errors and validation results.
+LangGraph's \texttt{StateGraph} runs the backend agents in sequence. Each agent reads the current \texttt{GraphState} and writes its results there for the next step. The shared state makes it possible to inspect intermediate outputs during debugging. Conditional edges determine whether the pipeline should continue after an error or validation check.
 
 \begin{figure}[H]
 \centering
@@ -1087,7 +1087,7 @@ The React 19 frontend (\texttt{frontend/AnalyzeAI/}) provides a web interface fo
 \section{Agent 1: Structural Profiler}
 
 \subsection{Overview and Purpose}
-Agent~1 (\texttt{agent1\_structural\_profiler}) is the entry point of the pipeline. It reads the input file and records a factual description of its structure. It performs no cleaning or inference, so later stages work from an unmodified baseline.
+Agent~1 (\texttt{agent1\_structural\_profiler}) starts the pipeline by reading the input file and recording its structure. It leaves the data untouched and makes no inferences, giving later agents a baseline for their work.
 
 \subsection{Inputs and Outputs}
 \begin{itemize}
@@ -1096,7 +1096,7 @@ Agent~1 (\texttt{agent1\_structural\_profiler}) is the entry point of the pipeli
 \end{itemize}
 
 \subsection{Processing Workflow}
-The agent proceeds in four ordered stages, summarised in Figure~\ref{fig:agent1}:
+Figure~\ref{fig:agent1} shows the four steps Agent~1 follows.
 \begin{enumerate}
 	\item \texttt{\_load\_dataframe} selects a reader based on the file extension, routing CSV/TSV-style text, Excel, JSON/JSONL, and Parquet files to dedicated loaders.
 	\item the chosen reader tolerates real-world messiness such as mixed delimiters and non-UTF encodings.
@@ -1152,7 +1152,7 @@ where $m$ is the overall missing rate and $d$ the duplicate rate as percentages.
 \section{Agent 2: Semantic Tagger}
 
 \subsection{Overview and Purpose}
-Agent~2 (\texttt{agent2\_semantic\_tagger}) converts Agent~1's structural profile into a \texttt{schema\_blueprint} containing each column's intended type, semantic role, and cleaning policy. When needed, it calls \texttt{qwen/qwen3.6-27b} through Groq; the blueprint guides preprocessing in Agent~3.
+Agent~2 (\texttt{agent2\_semantic\_tagger}) reads Agent~1's structural profile and writes a \texttt{schema\_blueprint} with each column's intended type, semantic role, and cleaning policy. It calls \texttt{qwen/qwen3.6-27b} through Groq when needed. Agent~3 uses the resulting blueprint to preprocess the data.
 
 \subsection{Inputs and Outputs}
 \begin{itemize}
@@ -1161,9 +1161,9 @@ Agent~2 (\texttt{agent2\_semantic\_tagger}) converts Agent~1's structural profil
 \end{itemize}
 
 \subsection{Processing Workflow}
-The agent combines cheap local heuristics with a controlled model call. The workflow is illustrated in three stages in Figures~\ref{fig:agent2-1} to~\ref{fig:agent2-3}.
+Agent~2 starts with inexpensive local heuristics and limits what it sends to the model. Figures~\ref{fig:agent2-1} to~\ref{fig:agent2-3} show the three steps.
 
-First, local type sniffing (\texttt{\_infer\_intended\_types}) assigns a provisional type to every column, and a minimal prompt containing only column metadata and three sample values is built (Figure~\ref{fig:agent2-1}).
+First, \texttt{\_infer\_intended\_types} assigns a provisional type to each column. The agent then builds a prompt with only the column metadata and three sample values (Figure~\ref{fig:agent2-1}).
 
 \begin{figure}[H]
 \centering
@@ -1199,7 +1199,7 @@ After tagging, missing \texttt{semantic\_tag} values are filled and each column 
 \section{Agent 3: Preprocessor}
 
 \subsection{Overview and Purpose}
-Agent~3 (\texttt{agent3\_preprocessor}) performs deterministic cleaning and feature construction, guided by the \texttt{schema\_blueprint} from Agent~2. It turns raw values into an analysis-ready table. Unlike Agent~2, it uses no language model: every transformation is a fixed, logged rule, which makes the output reproducible and auditable.
+Agent~3 (\texttt{agent3\_preprocessor}) uses Agent~2's \texttt{schema\_blueprint} to clean the table and derive features for analysis. It applies fixed rules without calling a language model and logs each change so users can reproduce and audit the preprocessing.
 
 \subsection{Inputs and Outputs}
 \begin{itemize}
@@ -1333,7 +1333,7 @@ Every step appends to \texttt{preprocessing\_log} with its null differences, and
 \section{Agent 4: Statistical Analysis}
 
 \subsection{Overview and Purpose}
-Agent~4 (\texttt{agent4\_analysis}) turns the cleaned dataset into descriptive statistics and chart artifacts. It produces summary statistics, correlations, trends, rankings, seasonality, anomalies, and regression fits, with saved figures for the charted results. Before running, it clears previous PNGs with \texttt{\_clear\_chart\_dir} and writes each figure through \texttt{\_save} into \texttt{outputs/charts}, so each run starts from a clean output directory.
+Agent~4 (\texttt{agent4\_analysis}) computes descriptive statistics, correlations, trends, rankings, seasonality, anomalies, and regression fits from the cleaned data. To keep old charts out of the current run, it clears existing PNGs with \texttt{\_clear\_chart\_dir}, then writes the new figures to \texttt{outputs/charts} through \texttt{\_save}.
 
 \subsection{Inputs and Outputs}
 \begin{itemize}
@@ -1342,7 +1342,7 @@ Agent~4 (\texttt{agent4\_analysis}) turns the cleaned dataset into descriptive s
 \end{itemize}
 
 \subsection{Processing Workflow}
-The agent runs a fixed battery of analyses over the selected columns, illustrated in Figure~\ref{fig:agent4}:
+Agent~4 runs the analyses shown in Figure~\ref{fig:agent4} on the selected columns.
 \begin{enumerate}
 	\item \textbf{Column selection} restricts analysis to meaningful fields, including \texttt{flag\_leakage\_columns} to exclude identifiers and leakage columns.
 	\item \textbf{Descriptive statistics} and a \textbf{correlation} matrix (Pearson and Spearman) summarise each column and the relationships between them.
@@ -1424,7 +1424,7 @@ The agent writes the \texttt{stats} dictionary and \texttt{chart\_paths}, update
 \section{Agent 5: Output Validation \& Trust Gate}
 
 \subsection{Overview and Purpose}
-Agent~5 (\texttt{agent5\_output\_validator}) is the quality gate before report generation. It performs deterministic contract checks and a Cohen's kappa agreement test between the LLM's semantic tags and heuristic type sniffing, giving the system a ground-truth-free measure of tag reliability.
+Agent~5 (\texttt{agent5\_output\_validator}) checks the output before report generation. Alongside deterministic contract checks, it uses Cohen's kappa to measure agreement between the LLM's semantic tags and the local type heuristics. This produces a reliability signal without requiring ground-truth labels.
 
 \subsection{Inputs and Outputs}
 \begin{itemize}
@@ -1474,7 +1474,7 @@ The pipeline passes (\texttt{passed = True}) iff \texttt{failed\_checks == 0}. A
 \section{Agent 6: Insight Report Generator}
 
 \subsection{Overview and Purpose}
-Agent~6 (\texttt{agent6\_insight\_report\_generator}) turns validated statistics, charts, and facts into an HTML/PDF report. It combines deterministic fact extraction with LLM-generated narrative, claim grounding, and a hybrid composition step that prioritizes verified content.
+Agent~6 (\texttt{agent6\_insight\_report\_generator}) assembles the validated statistics, charts, and facts into an HTML or PDF report. It extracts facts using deterministic rules, checks the LLM-written narrative against those facts, and prioritizes verified content when composing the report.
 
 \subsection{Inputs and Outputs}
 \begin{itemize}
@@ -1578,11 +1578,11 @@ The API client (\texttt{src/lib/api.js}) provides \texttt{analyzeCsv} (FormData 
 
 \chapter{RESULTS AND ANALYSIS}
 
-This chapter reports a complete run on \texttt{10000 Sales Records.csv}, with per-agent logs, diagnostic JSON, generated charts, and the final report as outputs.
+We ran the full pipeline on \texttt{10000 Sales Records.csv}. The run produced logs for each agent, diagnostic JSON, charts, and the final report.
 
 \section{Pipeline Execution Summary}
 
-A complete run on the sample dataset produces the following per-stage summary (captured from the run diagnostics):
+The run diagnostics recorded the following results for each agent.
 
 \begin{itemize}
 	\item \textbf{Agent 1:} Profiled 10000 rows $\times$ 14 columns; missing 0.0\%, duplicates 0.
@@ -1595,7 +1595,7 @@ A complete run on the sample dataset produces the following per-stage summary (c
 
 \subsection{Comparison with a General-Purpose Qwen LLM}
 
-The pipeline was compared with a general-purpose Qwen LLM on \texttt{10000\_Sales\_Records.csv}. The pipeline completed in approximately 52 seconds; the standalone run took approximately 4 minutes 12 seconds, or 4.8 times as long.
+We compared the pipeline with a standalone general-purpose Qwen LLM using \texttt{10000\_Sales\_Records.csv}. The pipeline finished in about 52 seconds. The standalone run took about 4 minutes 12 seconds, or 4.8 times as long.
 
 \begin{table}[H]
 \centering
@@ -1619,7 +1619,7 @@ Actionability & Findings were tied to specific evidence, such as Snacks averagin
 \end{tabular}
 \end{table}
 
-In this comparison, the pipeline was about five times faster, and its figures could be checked against the source data. The standalone model produced directionally useful results but reported absolute dollar figures at one-tenth of their actual values. The validation stage caught unsupported figures before report generation.
+In this run, the pipeline finished about five times faster and produced figures we could check against the source data. Qwen identified broadly correct patterns and reported absolute dollar figures at one-tenth of their actual values. The pipeline's validation stage caught unsupported figures before report generation.
 
 \section{Per-Agent Outputs}
 
@@ -1720,7 +1720,7 @@ The agent extracted deterministic facts, generated a narrative with Groq (Qwen3-
 
 \section{Performance and Reliability}
 
-Table \ref{tab:reliability-results} shows the per-stage confidence scores and overall decision readiness recorded by the reliability mechanism on the sample run.
+Table \ref{tab:reliability-results} lists the confidence scores and overall decision readiness recorded for the sample run.
 
 \begin{table}[H]
 \centering
@@ -1790,7 +1790,7 @@ Fallback calls & Partially observable & Fallback paths exist in code; exact fall
 Future runs can measure token usage and API latency by adding a shared API-call metrics wrapper around Groq, Gemini, and Hugging Face calls. That wrapper should record provider, model, agent, purpose, success/failure, fallback attempt, latency in milliseconds, and any available \texttt{prompt\_tokens}, \texttt{completion\_tokens}, and \texttt{total\_tokens}. The metrics should then be stored in the shared state and included in the diagnostics JSON. Until that instrumentation exists and the pipeline is rerun, this report should not claim numerical token counts or provider response latencies.
 
 \subsection{RAG Chat Evaluation Status}
-The dataset chat works as a retrieval-augmented system when PostgreSQL/pgvector and the Hugging Face token are configured. The retrieval corpus contains two document groups: row documents from the original uploaded CSV and fact documents from the deterministic analysis result. The retriever embeds documents and user queries with \texttt{BAAI/bge-base-en-v1.5}. Row documents are ranked by vector distance, while fact types such as summaries, validation, correlations, rankings, anomalies, and chart references are always included so broad analytical questions stay grounded in computed results. The retrieved context and recent chat history are then passed to the LLM, and the final answer is generated through Groq, Gemini fallback, or deterministic fallback.
+Dataset chat uses retrieval-augmented generation when PostgreSQL with pgvector and the Hugging Face token are configured. It searches row documents from the uploaded CSV and fact documents from the deterministic analysis. The retriever embeds both documents and queries with \texttt{BAAI/bge-base-en-v1.5} and ranks the row documents by vector distance. It always includes computed facts such as summaries, validation results, correlations, rankings, anomalies, and chart references so the model has evidence for questions about the dataset as a whole. The answer uses the retrieved context and recent chat history, with Groq as the first provider, Gemini as a fallback, and a deterministic response if neither model is available.
 
 The implementation has functional tests for RAG triggering, context construction, retrieval branches, fallback behavior, and validated on-demand chart generation. The K=8 retrieval results are shown in Tables \ref{tab:rag-k8-summary} and \ref{tab:rag-k8-per-query}.
 
@@ -1836,7 +1836,7 @@ Offline Vegetables orders with units sold above 7000 & 0.000 & 0.0000 & 0.000 & 
 
 \section{Error Analysis and Validation Discussion}
 
-The sample run showed the following error-handling and validation behavior:
+The sample run recorded the following validation and error-handling results.
 
 \begin{itemize}
 	\item \textbf{Currency parsing:} The European vs US decimal resolution (Figure~\ref{fig:code-agent3-currency}) correctly parsed the monetary columns to numeric values, including accounting negatives and mixed symbols.
@@ -1847,11 +1847,11 @@ The sample run showed the following error-handling and validation behavior:
 	\item \textbf{Claim grounding:} All 21 numeric claims in the generated narrative were verified against the computed facts within tolerance.
 \end{itemize}
 
-On this sample, all six stages completed and produced a report whose validation checks passed and whose 21 numeric narrative claims matched computed facts.
+All six stages completed on this dataset. The report passed validation, and all 21 numerical claims checked against computed facts matched.
 
 \chapter{FUTURE WORK}
 
-The current system supports the workflow from upload through report generation. The following extensions remain:
+The current system covers the workflow from upload to report generation. We identified the following extensions.
 
 \begin{itemize}
 	\item \textbf{API-level multi-format ingestion:} Extend the FastAPI upload route beyond CSV so the web interface can accept the Excel, JSON/JSONL, and Parquet formats already supported by the internal Agent~1 loader. Direct database connections remain a future extension.
@@ -1865,13 +1865,13 @@ The current system supports the workflow from upload through report generation. 
 
 \chapter{CONCLUSION}
 
-This project implements a six-agent system for analyzing financial and sales CSV data and generating reports. The agents handle structural profiling, semantic tagging, context-aware preprocessing, statistical analysis and visualization, output validation, and report generation. LangGraph coordinates them through conditional routing and a validation gate. The FastAPI backend handles uploads, job management, live progress through Server-Sent Events, and grounded dataset chat. The React 19 frontend supports uploads, pipeline monitoring, interactive charts, and HTML/PDF downloads.
+We built a six-agent system that takes a financial or sales CSV file and produces an analysis report. The agents profile the data, interpret its columns, preprocess it, compute statistics and prepare charts, validate outputs, and assemble the report. LangGraph coordinates the stages and uses a validation gate to determine whether reporting can proceed. FastAPI handles uploads, jobs, live progress through Server-Sent Events, and dataset chat grounded in computed results. The React 19 interface lets users follow a run, explore charts, and download HTML or PDF reports.
 
-Each agent records its transformations, and confidence values are propagated through the pipeline. Before report generation, the system applies deterministic contract checks, Cohen's kappa agreement scoring, and claim grounding. On the sample dataset, it generated an HTML report with KPI summaries, charts, findings, and recommendations; PDF generation depends on the availability of WeasyPrint's native libraries.
+The agents log their transformations and pass confidence scores through the pipeline. Before generating the report, the system checks data contracts, measures semantic-tag agreement with Cohen's kappa, and compares narrative claims with computed facts. The sample run produced an HTML report with KPIs, charts, findings, and recommendations. PDF export requires WeasyPrint's native libraries.
 
-The prototype addresses the two stated objectives: automating analysis and report generation without manual coding, and providing a web interface for financial analytics. The evaluation in this report uses a representative sample dataset; broader testing across domains and data quality levels remains future work.
+The prototype met the two project objectives. It automated analysis and reporting without requiring users to write code, and it provided a web interface for financial analytics. We evaluated the prototype on one representative dataset. Testing other domains and a wider range of data quality remains future work.
 
-The system combines deterministic analysis with constrained LLM-generated narrative. It is intended for settings such as education, non-profits, and small businesses where users have data but limited analytics expertise.
+The platform uses deterministic methods for analysis and limits the LLM's role in writing the report. We designed it for schools, non-profits, and small businesses that work with data and have limited access to analytics expertise.
 
 \clearpage
 \chapter{APPENDICES}

@@ -14,7 +14,7 @@ from agents.report_style import humanize_number
 def _descriptive_stats(df, schema_blueprint):
     result = {}
     for col in _numeric_cols(df, schema_blueprint):
-        s = df[col].dropna()
+        s = df[col].dropna().astype(float)
         if len(s) == 0:
             continue
         result[col] = {
@@ -128,9 +128,9 @@ def _distribution_charts(df, schema_blueprint):
     # comparable footing so the chart is actually readable.
     data = []
     for col in num_cols:
-        s = df[col].dropna()
+        s = df[col].dropna().astype(float)
         std = s.std()
-        data.append(((s - s.mean()) / std).values if std else (s - s.mean()).values)
+        data.append(((s - s.mean()) / std).values if std > 0 else (s - s.mean()).values)
 
     fig, ax = plt.subplots(figsize=(max(8, len(num_cols)*1.5), 5))
     bp = ax.boxplot(data, patch_artist=True, notch=False)
@@ -153,7 +153,7 @@ def _distribution_charts(df, schema_blueprint):
 
     rev_col = _find_revenue_col(df, schema_blueprint)
     if rev_col and pd.api.types.is_numeric_dtype(df[rev_col]):
-        s = df[rev_col].dropna()
+        s = df[rev_col].dropna().astype(float)
         label = _revenue_label(rev_col)
         fig, ax = plt.subplots(figsize=(7, 4))
         ax.hist(s, bins=min(20, len(s)), color=COLORS["primary"], alpha=0.8, edgecolor="white")

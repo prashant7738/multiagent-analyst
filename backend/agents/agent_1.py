@@ -40,6 +40,7 @@ def _analyze_column_distribution(series: pd.Series) -> dict:
     if len(s) < 3:
         return {"skewness": 0.0, "distribution_type": "symmetric", "is_normal_distribution": False}
 
+    s = s.astype(float)  # nullable columns answer NA, not NaN, when there are too few rows
     skewness = float(s.skew())
     excess_kurtosis = float(s.kurt())  # Fisher's definition (0 for normal)
 

@@ -60,5 +60,13 @@ class TestBusinessModules(unittest.TestCase):
         self.assertIsNone(stats["other"])
 
 
+class TestTinyFiles(unittest.TestCase):
+    def test_too_few_whole_numbers_to_measure_shape_is_not_a_crash(self):
+        for rows in (1, 2, 3):
+            with self.subTest(rows=rows):
+                frame = pd.DataFrame({"qty": pd.Series([1, 2, 4][:rows], dtype="Int64")})
+                self.assertEqual(analyse(frame)["stats"]["descriptive"]["qty"]["count"], rows)
+
+
 if __name__ == "__main__":
     unittest.main()

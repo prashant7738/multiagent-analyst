@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from agents.analysis.sales import describe_sales
+from agents.dates import date_notes
 from api.utils.serialization import chart_url, dataframe_summary, json_safe
 
 
@@ -71,6 +73,10 @@ def build_result(job_id: str, state: dict[str, Any], filename: str | None) -> di
     # ── charts → /plots URLs ──────────────────────────────────────────────
     charts = [chart_url(path) for path in (state.get("chart_paths", []) or [])]
 
+    sales = stats.get("sales")
+    if sales:
+        sales = {**sales, "sentences": describe_sales(sales), "date_notes": date_notes(schema_blueprint)}
+
     # ── validation projection (no recompute) ──────────────────────────────
     tier1_checks = validation_report.get("tier1_checks", {}) or {}
     passed_checks, failed_checks, warnings = _split_validation_checks(tier1_checks)
@@ -82,6 +88,7 @@ def build_result(job_id: str, state: dict[str, Any], filename: str | None) -> di
         "failed_checks": failed_checks,
         "warnings": warnings,
         "flagged_issues": validation_report.get("flagged_issues", []) or [],
+        "source_totals": validation_report.get("source_totals"),
         "semantic_tagging_agreement": validation_report.get("semantic_tagging_agreement", {}) or {},
     }
 
@@ -148,6 +155,7 @@ def build_result(job_id: str, state: dict[str, Any], filename: str | None) -> di
         "preprocessing_log": state.get("preprocessing_log", []) or [],
         "data_quality": data_quality,
         "stats": stats,
+        "sales": sales,
         "charts": charts,
         "validation": validation,
         "reliability": reliability_out,

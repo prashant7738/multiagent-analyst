@@ -116,6 +116,9 @@ def _primary_metric(df, schema_blueprint):
     numeric = _numeric_cols(df, schema_blueprint)
     if not numeric:
         return None
+    sales_column = (schema_blueprint.get("__metadata__") or {}).get("sales_amount_column")
+    if sales_column in numeric:
+        return sales_column
     for col in numeric:
         if (schema_blueprint.get(col, {}) or {}).get("financial_role") == "revenue":
             return col

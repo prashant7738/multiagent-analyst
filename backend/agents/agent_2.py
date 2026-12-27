@@ -17,6 +17,8 @@ import numpy as np
 import contextvars
 from concurrent.futures import ThreadPoolExecutor
 
+from agents.agent_3 import remove_proven_duplicates
+from agents.column_names import is_code_name, is_money_name, name_tokens
 from agents.key_indicator import (
     drain_capture,
     extend_capture,
@@ -62,11 +64,6 @@ _NAME_HINTS = [
 ]
 
 
-def _name_tokens(column_name: str) -> set[str]:
-    """Split a column name into lowercase alphanumeric tokens."""
-    return set(re.findall(r"[a-z0-9]+", column_name.lower()))
-
-
 # Tokens that classify *whose* money a currency-like column represents.
 # Company revenue and personal/customer income are both "just numbers" to a
 # naive keyword match, but they mean very different things for analysis:
@@ -100,7 +97,7 @@ def _derive_financial_role(column_name: str, semantic_tag: str, raw_inferred_typ
     if raw_inferred_type != "numeric" and semantic_tag != "currency":
         return None
 
-    tokens = _name_tokens(column_name)
+    tokens = name_tokens(column_name)
     for role, keywords in _FINANCIAL_ROLE_TOKENS:
         if tokens & keywords:
             return role
@@ -137,11 +134,11 @@ def _calculate_semantic_confidence(
     evidence_points = []
     signal_breakdown = {}
 
-    name_tokens = _name_tokens(column_name)
+    tokens = name_tokens(column_name)
     tag_keywords = _NAME_HINTS
 
     name_bonus = 0.0
-    if semantic_tag in tag_keywords and name_tokens & tag_keywords[semantic_tag]:
+    if semantic_tag in tag_keywords and tokens & tag_keywords[semantic_tag]:
         name_bonus = 20.0
         score += name_bonus
         evidence_points.append(f"name_match: '{semantic_tag}' keyword in column name")
@@ -223,6 +220,8 @@ def _assess_data_quality_signals(df: pd.DataFrame, raw_profile: dict) -> dict:
     total_cols = max(len(df.columns), 1)
     missing_rate_pct = float(raw_profile.get("overall_missing_rate_pct", 0.0) or 0.0)
     duplicate_rate_pct = float(raw_profile.get("duplicate_rate_pct", 0.0) or 0.0)
+    if duplicate_rate_pct and not remove_proven_duplicates(df)[1]:
+        duplicate_rate_pct = 0.0  # the same small sale made twice is not a fault in the file
     implicit_missing = raw_profile.get("implicit_missing_values", {}) or {}
     distribution_analysis = raw_profile.get("distribution_analysis", {}) or {}
 
@@ -299,15 +298,13 @@ For each column, return exactly this structure:
     "intended_type": "float|int|string|datetime|boolean|category",
     "semantic_tag": "currency|identifier|datetime|geographic|physical_measurement|categorical_label|text|percentage|count|unknown",
     "is_identifier": true,
-    "scaling_allowed": true,
-    "imputation_strategy": "mean|median|mode|unknown_label|drop|forward_fill|knn|iterative|drop_column|none",
     "encoding_strategy": {
       "method": "one_hot|ordinal|none",
       "order": [],
       "reason": "brief reason"
     },
     "null_policy": {
-            "action": "flag_only|drop_rows|impute_mean|impute_median|impute_mode|impute_unknown_label|impute_forward_fill|impute_knn|impute_iterative|drop_column|none",
+            "action": "flag_only|impute_unknown_label|none",
       "threshold_pct": 0,
       "reason": "brief reason based on the observed missing_rate_pct"
     },
@@ -326,10 +323,7 @@ Classification rules:
 3. Currency and financial fields:
    - semantic_tag="currency"
    - intended_type="float" or "int"
-   - scaling_allowed=false
-   - imputation_strategy="none"
    - null_policy.action="flag_only"
-   - Never use median, mean, mode, or unknown_label imputation for currency.
    - Preserve missing financial values for review.
    - In "notes", explicitly state whose money the field represents (e.g. "company
      revenue from sales", "customer's personal income", "cost paid by the business",
@@ -340,17 +334,13 @@ Classification rules:
 4. Identifier fields:
    - is_identifier=true
    - semantic_tag="identifier"
-   - scaling_allowed=false
-   - imputation_strategy="drop"
-   - null_policy.action="drop_rows"
+   - null_policy.action="flag_only"
    - encoding_strategy.method="none"
    - Only classify a field as an identifier when it has strong evidence such as a key-like name, near-unique values, or an explicit identifier pattern.
 
 5. Datetime fields:
    - intended_type="datetime"
    - semantic_tag="datetime"
-   - scaling_allowed=false
-   - imputation_strategy="none"
    - encoding_strategy.method="none"
    - For missing dates, prefer null_policy.action="none" or "flag_only".
    - Never invent timestamps.
@@ -358,26 +348,20 @@ Classification rules:
 6. Percentage fields:
    - semantic_tag="percentage"
    - intended_type="float"
-   - scaling_allowed=true unless the values are already normalized or the column is a business metric that should remain interpretable.
-   - Use median imputation only when missingness is limited and the values are numeric.
 
 7. Count fields:
    - semantic_tag="count"
    - intended_type="int" when values are whole-number counts; otherwise use "float".
-   - Use median imputation only when missingness is limited and the field is numeric.
-    - If the field is sequential in row order and missingness is sparse, forward fill can be appropriate.
 
 8. Low-cardinality categorical fields:
    - If the field is a nominal label with fewer than 20 unique values:
      - semantic_tag="categorical_label"
      - encoding_strategy.method="one_hot"
-     - imputation_strategy="mode" for limited missingness
    - Use ordinal encoding only when a genuine order exists and a complete explicit order list is present.
    - Never infer ordinal order from alphabetical order.
 
 9. Geographic fields:
    - Use semantic_tag="geographic" for city, state, country, region, postal code, latitude, or longitude fields.
-   - Do not scale identifiers such as postal codes.
    - Use encoding_strategy.method="none" for latitude and longitude.
    - Prefer null_policy.action="flag_only" because geographic fills often invent location meaning.
 
@@ -389,45 +373,19 @@ Classification rules:
 
 11. Physical measurements:
     - Use semantic_tag="physical_measurement" for quantities like weight, distance, temperature, or size.
-    - For limited missingness, prefer null_policy.action="impute_median".
-    - For heavier missingness, prefer null_policy.action="flag_only".
 
 12. Unknown or ambiguous fields:
     - semantic_tag="unknown"
-    - scaling_allowed=false
     - encoding_strategy.method="none"
-    - imputation_strategy="none"
     - null_policy.action="flag_only"
     - Explain the ambiguity in notes.
 
 Missing-value rules:
 
-- Use the observed missing_rate_pct from the input.
-- Choose null handling from the column's semantic role and business risk, not from broad type alone.
-- Choose one null_policy.action appropriate for the current column's missingness.
-- Set threshold_pct to the missingness level at which the chosen policy becomes preferable.
-- For 0% missingness, use action="none" and threshold_pct=0.
-- For sparse or ambiguous columns, use action="flag_only".
-- For columns with extremely high missingness, action="drop_column" is acceptable.
-- For identifiers, use action="drop_rows".
-- For low-cardinality categories with limited missingness, use action="impute_mode".
-- For ordinary numeric fields with limited missingness, use action="impute_median".
-- For approximately normal numeric fields with low missingness, action="impute_mean" is acceptable.
-- For sequential time-series-like numeric fields with sparse gaps, action="impute_forward_fill" is acceptable.
-- For numeric fields with strong correlated predictors and moderate missingness, action="impute_knn" or "impute_iterative" is acceptable.
-- Never use impute_mean or impute_median for currency fields.
-- The null_policy.action and imputation_strategy must be consistent:
-  - flag_only       -> imputation_strategy="none"
-  - drop_rows       -> imputation_strategy="drop"
-  - impute_mean     -> imputation_strategy="mean"
-  - impute_median   -> imputation_strategy="median"
-  - impute_mode     -> imputation_strategy="mode"
-  - impute_unknown_label -> imputation_strategy="unknown_label"
-    - impute_forward_fill -> imputation_strategy="forward_fill"
-    - impute_knn      -> imputation_strategy="knn"
-    - impute_iterative -> imputation_strategy="iterative"
-    - drop_column     -> imputation_strategy="drop_column"
-  - none            -> imputation_strategy="none"
+- Never estimate, fill, or drop missing data. Reports must match the user's own records.
+- For 0% missingness, use action="none".
+- For categorical_label columns, action="impute_unknown_label" shows blanks as "Unknown".
+- For every other column, use action="flag_only".
 
 Encoding rules:
 
@@ -457,7 +415,12 @@ def _infer_intended_types(df: pd.DataFrame, raw_profile: dict) -> dict:
             numeric_parseability_pct = float(parseability.get("numeric_pct", 0.0) or 0.0)
             datetime_parseability_pct = float(parseability.get("datetime_pct", 0.0) or 0.0)
 
-            if numeric_parseability_pct >= 80.0:
+            # A column named "Amount" is worth reading even when many cells are
+            # bad: the bad ones get reported instead of the column vanishing.
+            numeric_threshold = 50.0 if is_money_name(col) else 80.0
+            if is_code_name(col):
+                inferred[col] = "string"
+            elif numeric_parseability_pct >= numeric_threshold:
                 inferred[col] = "numeric"
             elif datetime_parseability_pct >= 80.0:
                 inferred[col] = "datetime"
@@ -662,7 +625,7 @@ def _infer_semantic_tag_from_metadata(column_name: str, profile: dict, inferred_
     It combines column-name hints, sample values, parseability, and cardinality.
     """
     name = column_name.lower()
-    tokens = _name_tokens(column_name)
+    tokens = name_tokens(column_name)
     samples = [str(value).strip().lower() for value in profile.get("sample_values", []) if value is not None]
     parseability = profile.get("parseability", {}) if isinstance(profile.get("parseability"), dict) else {}
     format_hints = profile.get("format_hints", {}) if isinstance(profile.get("format_hints"), dict) else {}
@@ -672,20 +635,28 @@ def _infer_semantic_tag_from_metadata(column_name: str, profile: dict, inferred_
     numeric_parseability_pct = float(parseability.get("numeric_pct", 0.0) or 0.0)
     datetime_parseability_pct = float(parseability.get("datetime_pct", 0.0) or 0.0)
 
+    if is_code_name(column_name):
+        return "geographic" if tokens & {"zip", "zipcode", "postal", "postcode", "pincode"} else "identifier"
+    if format_hints.get("percent_like"):
+        return "percentage"
     if inferred_type == "datetime" or datetime_parseability_pct >= 80.0 or bool(tokens & {"date", "time", "timestamp", "created", "updated"}):
         return "datetime"
     if inferred_type == "numeric" or numeric_parseability_pct >= 80.0 or format_hints.get("currency_like"):
-        if bool(tokens & {"sales", "revenue", "profit", "cost", "price", "amount", "budget", "tax", "discount", "total"}) or format_hints.get("currency_like"):
+        if is_money_name(column_name) or format_hints.get("currency_like"):
             return "currency"
         if bool(tokens & {"percent", "pct", "rate", "margin", "ratio"}):
             return "percentage"
         if bool(tokens & {"count", "qty", "quantity", "units", "number", "num"}):
             return "count"
-    if candidate_key_hint or candidate_key_score >= 0.98 or format_hints.get("identifier_like"):
+    # All-different numbers are normal for amounts, so only text can be a key by uniqueness.
+    looks_like_key = inferred_type != "numeric" and (candidate_key_hint or candidate_key_score >= 0.98)
+    if looks_like_key or format_hints.get("identifier_like"):
         return "identifier"
 
     for tag, keywords in _NAME_HINTS:
         if tokens & keywords:
+            if tag in {"currency", "percentage", "count"} and inferred_type == "string":
+                continue  # "Sales Person" and "Payment Total Status" are labels, not amounts
             if tag == "text" and inferred_type == "string":
                 return tag
             if tag != "text":
@@ -753,294 +724,58 @@ def _assess_column_suitability(
 
 def _imputation_strategy_from_null_policy_action(action: str) -> str:
     """Normalize a null-policy action into the imputation contract used by Agent 3."""
-    mapping = {
-        "flag_only": "none",
-        "drop_rows": "drop",
-        "impute_mean": "mean",
-        "impute_median": "median",
-        "impute_mode": "mode",
-        "impute_unknown_label": "unknown_label",
-        "impute_forward_fill": "forward_fill",
-        "impute_knn": "knn",
-        "impute_iterative": "iterative",
-        "drop_column": "drop_column",
-        "none": "none",
-    }
-    return mapping.get(str(action or "").lower(), "none")
+    return "unknown_label" if str(action or "").lower() == "impute_unknown_label" else "none"
 
 
-def _null_policy_action_from_imputation_strategy(strategy: str) -> str | None:
-    """Map an imputation strategy back to a null-policy action when possible."""
-    mapping = {
-        "none": "none",
-        "drop": "drop_rows",
-        "mean": "impute_mean",
-        "median": "impute_median",
-        "mode": "impute_mode",
-        "unknown_label": "impute_unknown_label",
-        "forward_fill": "impute_forward_fill",
-        "knn": "impute_knn",
-        "iterative": "impute_iterative",
-        "drop_column": "drop_column",
-    }
-    return mapping.get(str(strategy or "").lower())
-
-
-def _resolve_null_policy(profile: dict, meta: dict, raw_profile: dict | None = None, column_name: str | None = None) -> tuple[dict, str]:
+def _resolve_null_policy(profile: dict, meta: dict) -> tuple[dict, str]:
     """Preserve valid model-provided policy when safe; otherwise fall back to local semantics."""
     semantic_tag = str(meta.get("semantic_tag", "unknown")).lower()
-    explicit_strategy = str(meta.get("imputation_strategy", "")).lower()
     explicit_null_policy = meta.get("null_policy") if isinstance(meta.get("null_policy"), dict) else None
 
     if semantic_tag == "identifier":
         meta["is_identifier"] = True
 
-    derived_null_policy = _derive_null_policy(profile, meta, raw_profile=raw_profile, column_name=column_name)
+    derived_null_policy = _derive_null_policy(profile, meta)
     derived_strategy = _imputation_strategy_from_null_policy_action(derived_null_policy.get("action"))
 
     guardrail_tags = {"identifier", "currency", "financial", "datetime"}
     if bool(meta.get("is_identifier", False)) or semantic_tag in guardrail_tags:
         return derived_null_policy, derived_strategy
 
-    if explicit_null_policy:
-        explicit_action = str(explicit_null_policy.get("action", "")).lower()
-        if explicit_action in {
-            "flag_only",
-            "drop_rows",
-            "impute_mean",
-            "impute_median",
-            "impute_mode",
-            "impute_unknown_label",
-            "impute_forward_fill",
-            "impute_knn",
-            "impute_iterative",
-            "drop_column",
-            "none",
-        }:
-            normalized_strategy = _imputation_strategy_from_null_policy_action(explicit_action)
-            if explicit_strategy in {"", normalized_strategy}:
-                normalized_null_policy = dict(explicit_null_policy)
-                normalized_null_policy.setdefault("threshold_pct", float(profile.get("missing_rate_pct", 0.0)))
-                normalized_null_policy.setdefault("reason", "model-selected null policy")
-                return normalized_null_policy, normalized_strategy
-
-    explicit_action = _null_policy_action_from_imputation_strategy(explicit_strategy)
-    if explicit_action and explicit_strategy not in {"", "none"}:
-        return {
-            "action": explicit_action,
-            "threshold_pct": float(profile.get("missing_rate_pct", 0.0)),
-            "reason": str(meta.get("notes") or "model-selected imputation strategy"),
-        }, explicit_strategy
+    # Only policies that leave the data truthful are accepted from the model.
+    explicit_action = str((explicit_null_policy or {}).get("action", "")).lower()
+    if explicit_action == "flag_only" or (
+        explicit_action == "impute_unknown_label" and semantic_tag == "categorical_label"
+    ):
+        policy = dict(explicit_null_policy)
+        policy.setdefault("threshold_pct", float(profile.get("missing_rate_pct", 0.0)))
+        policy.setdefault("reason", "model-selected null policy")
+        return policy, _imputation_strategy_from_null_policy_action(explicit_action)
 
     return derived_null_policy, derived_strategy
 
 
-def _derive_null_policy(profile: dict, meta: dict, raw_profile: dict | None = None, column_name: str | None = None) -> dict:
-    """Choose a null-handling policy from semantic meaning and observed data signals."""
+def _derive_null_policy(profile: dict, meta: dict) -> dict:
+    """Decide what to do with blanks: label blank categories, otherwise leave and flag them.
+
+    Blanks are never estimated and never cost a row. An invented quantity or a
+    dropped sale would make the report disagree with the shop's own records.
+    """
     missing_rate = float(profile.get("missing_rate_pct", 0.0))
-    unique_count = int(profile.get("unique_count", 0) or 0)
-    intended_type = str(meta.get("intended_type", "string"))
-    semantic_tag = str(meta.get("semantic_tag", "unknown")).lower()
-    is_identifier = bool(meta.get("is_identifier", False))
-    raw_profile = raw_profile or {}
-    distribution = raw_profile.get("distribution_analysis", {}).get(column_name, {}) if column_name else {}
-    correlation_summary = _column_correlation_summary(column_name, raw_profile) if column_name else {"max_abs_r": 0.0, "partners": []}
-    outlier_analysis = profile.get("outlier_analysis", {}) if isinstance(profile.get("outlier_analysis"), dict) else {}
-    sample_values = [_json_safe_value(value) for value in profile.get("sample_values", []) if value is not None]
-    sample_diversity = len({str(value).strip().lower() for value in sample_values if str(value).strip()})
-    is_normal_distribution = bool(distribution.get("is_normal_distribution", False))
-    distribution_type = str(distribution.get("distribution_type", "")).lower()
-    has_significant_outliers = bool(outlier_analysis.get("has_significant_outliers", False))
-    max_abs_correlation = float(correlation_summary.get("max_abs_r", 0.0) or 0.0)
-
     if missing_rate <= 0:
-        return {
-            "action": "none",
-            "threshold_pct": 0.0,
-            "reason": "no missing values detected",
-        }
+        return {"action": "none", "threshold_pct": 0.0, "reason": "no missing values detected"}
 
-    if is_identifier:
+    unique_count = int(profile.get("unique_count", 0) or 0)
+    if meta.get("semantic_tag") == "categorical_label" and unique_count <= 20 and missing_rate <= 25.0:
         return {
-            "action": "drop_rows",
-            "threshold_pct": 0.0,
-            "reason": "identifier columns should not be imputed because missing keys break row identity",
-        }
-
-    if semantic_tag in {"currency", "financial"}:
-        return {
-            "action": "flag_only",
-            "threshold_pct": 0.0,
-            "reason": "currency and financial fields keep nulls for analyst review instead of synthetic fills",
-        }
-
-    if semantic_tag == "datetime" or intended_type == "datetime":
-        if missing_rate >= 25.0:
-            return {
-                "action": "flag_only",
-                "threshold_pct": 25.0,
-                "reason": "datetime gaps can distort time-based analysis when missingness is moderate or high",
-            }
-        return {
-            "action": "none",
+            "action": "impute_unknown_label",
             "threshold_pct": 25.0,
-            "reason": "small datetime gaps are left unchanged to avoid inventing timestamps",
+            "reason": "blank labels are shown as 'Unknown' so their rows still count",
         }
-
-    if semantic_tag in {"geographic", "text"}:
-        return {
-            "action": "flag_only",
-            "threshold_pct": 20.0,
-            "reason": f"{semantic_tag} fields preserve nulls because filling them would invent domain meaning",
-        }
-
-    if semantic_tag == "unknown" and intended_type not in {"float", "int", "boolean"}:
-        return {
-            "action": "flag_only",
-            "threshold_pct": 0.0,
-            "reason": "column semantics are unclear, so manual review is safer than automatic imputation",
-        }
-
-    if missing_rate >= 60.0:
-        return {
-            "action": "drop_column",
-            "threshold_pct": 60.0,
-            "reason": "column is too sparse to impute reliably, so dropping it is safer than synthesizing most of its values",
-        }
-
-    if semantic_tag == "categorical_label":
-        if missing_rate >= 40.0:
-            return {
-                "action": "flag_only",
-                "threshold_pct": 40.0,
-                "reason": "categorical column is too sparse for a reliable single-label fill",
-            }
-        if unique_count and unique_count <= 5 and missing_rate <= 15.0 and sample_diversity <= 2:
-            return {
-                "action": "impute_mode",
-                "threshold_pct": 15.0,
-                "reason": "categorical samples show a likely dominant label, so mode is a reasonable fill",
-            }
-        if unique_count and unique_count <= 20 and missing_rate <= 25.0:
-            return {
-                "action": "impute_unknown_label",
-                "threshold_pct": 25.0,
-                "reason": "categorical labels appear diverse enough that preserving missingness as 'Unknown' is safer than forcing the mode",
-            }
-        return {
-            "action": "flag_only",
-            "threshold_pct": 30.0,
-            "reason": "categorical columns with heavier missingness are safer to review than to auto-fill",
-        }
-
-    if semantic_tag in {"percentage", "count", "physical_measurement"}:
-        if len(correlation_summary.get("partners", [])) >= 2 and max_abs_correlation >= 0.9 and 10.0 <= missing_rate <= 35.0:
-            return {
-                "action": "impute_iterative",
-                "threshold_pct": 35.0,
-                "reason": "multiple strong correlated predictors are available, so iterative multivariate imputation is justified",
-            }
-        if max_abs_correlation >= 0.85 and 10.0 <= missing_rate <= 30.0:
-            return {
-                "action": "impute_knn",
-                "threshold_pct": 30.0,
-                "reason": "a strong correlated numeric neighbor is available, so KNN imputation is preferable to a simple univariate fill",
-            }
-        if missing_rate <= 10.0 and raw_profile.get("distribution_analysis") and any(
-            str(raw_profile.get("columns", {}).get(other_col, {}).get("dtype", "")).startswith("datetime")
-            or "datetime" in str(raw_profile.get("columns", {}).get(other_col, {}).get("dtype", "")).lower()
-            for other_col in raw_profile.get("columns", {})
-        ):
-            return {
-                "action": "impute_forward_fill",
-                "threshold_pct": 10.0,
-                "reason": "a datetime context exists and the gap is sparse, so forward fill can preserve local sequence continuity",
-            }
-        if missing_rate >= 30.0:
-            return {
-                "action": "flag_only",
-                "threshold_pct": 30.0,
-                "reason": f"{semantic_tag} fields with heavier missingness should be reviewed before synthetic numeric fills",
-            }
-        if is_normal_distribution and not has_significant_outliers and missing_rate <= 20.0:
-            return {
-                "action": "impute_mean",
-                "threshold_pct": 20.0,
-                "reason": f"{semantic_tag} values look approximately normal, so mean imputation preserves the center better than median",
-            }
-        return {
-            "action": "impute_median",
-            "threshold_pct": 30.0,
-            "reason": f"{semantic_tag} values are skewed, sparse, or outlier-prone enough that median is safer than mean",
-        }
-
-    if intended_type == "boolean":
-        if missing_rate <= 10.0:
-            return {
-                "action": "impute_mode",
-                "threshold_pct": 10.0,
-                "reason": "boolean fields with sparse gaps can use the dominant state conservatively",
-            }
-        return {
-            "action": "flag_only",
-            "threshold_pct": 10.0,
-            "reason": "boolean fields with non-trivial missingness are better flagged than defaulted",
-        }
-
-    if intended_type == "string":
-        if unique_count and unique_count <= 20 and missing_rate <= 20.0:
-            return {
-                "action": "impute_mode",
-                "threshold_pct": 20.0,
-                "reason": "string fields that behave like compact labels can use mode as a conservative fill",
-            }
-        return {
-            "action": "flag_only",
-            "threshold_pct": 20.0,
-            "reason": "high-cardinality string fields are safer to review than to auto-impute",
-        }
-
-    if intended_type in {"float", "int"}:
-        if len(correlation_summary.get("partners", [])) >= 2 and max_abs_correlation >= 0.9 and 10.0 <= missing_rate <= 35.0:
-            return {
-                "action": "impute_iterative",
-                "threshold_pct": 35.0,
-                "reason": "multiple strong correlated predictors are available, so iterative multivariate imputation is justified",
-            }
-        if max_abs_correlation >= 0.85 and 10.0 <= missing_rate <= 30.0:
-            return {
-                "action": "impute_knn",
-                "threshold_pct": 30.0,
-                "reason": "a strong correlated numeric neighbor is available, so KNN imputation is preferable to a simple univariate fill",
-            }
-        if missing_rate >= 35.0:
-            return {
-                "action": "flag_only",
-                "threshold_pct": 35.0,
-                "reason": "numeric columns with heavy missingness should be reviewed before any synthetic fill",
-            }
-        if is_normal_distribution and not has_significant_outliers and missing_rate <= 20.0:
-            return {
-                "action": "impute_mean",
-                "threshold_pct": 20.0,
-                "reason": "numeric values look approximately normal, so mean imputation preserves the center efficiently",
-            }
-        if distribution_type == "right_skewed" or has_significant_outliers:
-            return {
-                "action": "impute_median",
-                "threshold_pct": 35.0,
-                "reason": "numeric values are skewed or contain outliers, so median is safer than mean",
-            }
-        return {
-            "action": "impute_median",
-            "threshold_pct": 35.0,
-            "reason": "numeric values do not look strongly normal, so median is the conservative default",
-        }
-
     return {
         "action": "flag_only",
-        "threshold_pct": 20.0,
-        "reason": "column semantics are unclear, so manual review is safer than automatic imputation",
+        "threshold_pct": 0.0,
+        "reason": "blank values are reported, not estimated, so totals match the original file",
     }
 
 
@@ -1109,6 +844,17 @@ def _enrich_missingness_metadata(df: pd.DataFrame, raw_profile: dict, schema_blu
 
         inferred_type = inferred_types.get(col, meta.get("intended_type", "string"))
 
+        # Names that plainly mean a code or an amount outrank a mistaken model tag.
+        named_code = is_code_name(col) and meta.get("semantic_tag") != "geographic"
+        named_amount = inferred_type == "numeric" and is_money_name(col)
+        if named_code or named_amount:
+            meta["semantic_tag"] = _infer_semantic_tag_from_metadata(col, profile, inferred_type)
+            meta["is_identifier"] = meta["semantic_tag"] == "identifier"
+        if is_code_name(col) and inferred_type == "string":
+            meta["intended_type"] = "string"
+        elif inferred_type == "numeric" and meta.get("intended_type") not in {"float", "int", "boolean"}:
+            meta["intended_type"] = "float"
+
         if meta.get("semantic_tag", "unknown") in {None, "", "unknown"}:
             meta["semantic_tag"] = _infer_semantic_tag_from_metadata(col, profile, inferred_type)
 
@@ -1119,7 +865,10 @@ def _enrich_missingness_metadata(df: pd.DataFrame, raw_profile: dict, schema_blu
                 meta["intended_type"] = inferred_type
 
         if meta.get("semantic_tag") == "percentage":
-            values = pd.to_numeric(df[col], errors="coerce").dropna()
+            raw_values = df[col]
+            if not pd.api.types.is_numeric_dtype(raw_values):
+                raw_values = raw_values.astype("string").str.rstrip("% ")
+            values = pd.to_numeric(raw_values, errors="coerce").dropna()
             scale = "ratio" if not values.empty and float(values.quantile(0.95)) <= 1.0 else "percent"
             meta["unit_scale"] = scale
             meta["validation_bounds"] = {"lower": 0.0, "upper": 1.0 if scale == "ratio" else 100.0}
@@ -1142,12 +891,7 @@ def _enrich_missingness_metadata(df: pd.DataFrame, raw_profile: dict, schema_blu
         )
         meta["column_assessment"] = assessment
 
-        meta["null_policy"], meta["imputation_strategy"] = _resolve_null_policy(
-            profile,
-            meta,
-            raw_profile=raw_profile,
-            column_name=col,
-        )
+        meta["null_policy"], meta["imputation_strategy"] = _resolve_null_policy(profile, meta)
 
         if not isinstance(meta.get("encoding_strategy"), dict):
             meta["encoding_strategy"] = _derive_encoding_strategy(profile, meta)

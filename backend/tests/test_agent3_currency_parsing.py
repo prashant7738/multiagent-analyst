@@ -28,9 +28,8 @@ class TestAgent3CurrencyParsing(unittest.TestCase):
         }
         config = {"currency_max_abs_value": 10_000_000}
 
-        cleaned_df, notes, critical_errors = agent_3._clean_currency_values(df.copy(), schema_blueprint, config)
+        cleaned_df, notes = agent_3._clean_currency_values(df.copy(), schema_blueprint, config)
 
-        self.assertEqual(critical_errors, [])
         self.assertEqual(cleaned_df["currency_col"].tolist(), [1234.56, 12345.0, 1234.0, 1234.56, 999.0, 10.5, 100000.0])
         self.assertEqual(cleaned_df["currency_col_parse_failed"].tolist(), [0, 0, 0, 0, 0, 0, 0])
         self.assertTrue(any("currency cleaned" in note for note in notes))
@@ -45,7 +44,7 @@ class TestAgent3CurrencyParsing(unittest.TestCase):
         }
         config = {"currency_max_abs_value": 10_000_000}
 
-        cleaned_df, _, _ = agent_3._clean_currency_values(df.copy(), schema_blueprint, config)
+        cleaned_df, _ = agent_3._clean_currency_values(df.copy(), schema_blueprint, config)
 
         self.assertTrue(pd.isna(cleaned_df.loc[0, "currency_col"]))
         self.assertEqual(int(cleaned_df.loc[0, "currency_col_parse_failed"]), 1)
@@ -73,7 +72,7 @@ class TestAgent3CurrencyParsing(unittest.TestCase):
         imputed_df, notes = agent_3._impute(df, schema_blueprint)
 
         self.assertTrue(pd.isna(imputed_df.loc[1, "amount"]))
-        self.assertTrue(any("flagged only" in note for note in notes))
+        self.assertTrue(any("left blank and flagged" in note for note in notes))
 
 
 if __name__ == "__main__":

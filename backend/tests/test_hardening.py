@@ -13,6 +13,7 @@ from api.config import Settings
 from api.middleware.security_headers import SecurityHeadersMiddleware
 from api.models.schemas import AuthUser
 from api.routes import jobs as jobs_routes
+from api.routes.auth import get_auth_store
 from api.services import pipeline_runner
 from api.services.job_manager import JobManager
 from api.utils.errors import public_error_message
@@ -84,7 +85,9 @@ class TestHttpErrorHandling(unittest.TestCase):
         self.assertIn("reference", resp.json()["detail"])
 
     def test_validation_errors_do_not_echo_or_log_submitted_passwords(self):
-        with self.assertLogs("api.app", level="WARNING") as logs:
+        # Without a database, signup would answer 503 before it validates anything.
+        with mock.patch.dict(app.dependency_overrides, {get_auth_store: lambda: mock.Mock()}), \
+                self.assertLogs("api.app", level="WARNING") as logs:
             resp = TestClient(app).post(
                 "/api/auth/signup", json={"name": "N", "email": "n@example.com", "password": "short1"}
             )

@@ -1,3 +1,5 @@
+import tempfile
+from pathlib import Path
 import unittest
 from unittest.mock import patch
 
@@ -303,6 +305,26 @@ class TestDataQueryImprovements(unittest.TestCase):
         })
         loaded = chat_service._load_job_dataframe(job)
         self.assertEqual(list(loaded["rating"]), [1.0, 3.0, 5.0])  # raw, not 0-1
+
+    def test_finished_job_answers_from_the_cleaned_export(self):
+        """The API drops cleaned_df when a job ends; answers must still use cleaned amounts."""
+        with tempfile.TemporaryDirectory() as folder:
+            upload, export = Path(folder) / "up.csv", Path(folder) / "cleaned.csv"
+            upload.write_text('Item,Amount\nTea,"Rs. 1,500"\nTotal,"Rs. 1,500"\n', encoding="utf-8")
+            export.write_text("Item,Amount\nTea,1500.0\n", encoding="utf-8")
+            job = Job(job_id="q-export", csv_path=str(upload), state={"cleaned_csv_path": str(export)})
+            ok, out = chat_service.run_data_query(job, {"Amount": {}}, {"operation": "sum", "column": "Amount"})
+        self.assertTrue(ok)
+        self.assertEqual(out["result"], 1500)
+
+    def test_without_an_export_title_and_total_lines_are_still_skipped(self):
+        with tempfile.TemporaryDirectory() as folder:
+            upload = Path(folder) / "up.csv"
+            upload.write_text("Ram Store\nItem,Amount\nTea,10\nMilk,20\nTotal,30\n", encoding="utf-8")
+            job = Job(job_id="q-upload", csv_path=str(upload), state={})
+            ok, out = chat_service.run_data_query(job, {"Amount": {}}, {"operation": "sum", "column": "Amount"})
+        self.assertTrue(ok)
+        self.assertEqual(out["result"], 30)
 
     def test_missing_operation_counts_nulls(self):
         df = pd.DataFrame({"region": ["North", None, "South", None, "East"]})

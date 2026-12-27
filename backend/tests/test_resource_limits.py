@@ -136,7 +136,7 @@ class TestManagerLifecycle(unittest.TestCase):
 class TestJanitor(unittest.TestCase):
     def _settings(self, root: Path, **overrides):
         values = dict(
-            uploads_dir=root / "uploads", charts_dir=root / "charts", reports_dir=root / "reports",
+            outputs_dir=root, uploads_dir=root / "uploads", charts_dir=root / "charts", reports_dir=root / "reports",
             job_ttl_seconds=3600, retention_days=0,
         )
         values.update(overrides)

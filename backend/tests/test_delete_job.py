@@ -66,13 +66,18 @@ class TestDeleteJob(unittest.TestCase):
             report_dir.mkdir()
             (report_dir / "report.pdf").write_bytes(b"%PDF")
 
-            settings = SimpleNamespace(uploads_dir=uploads, charts_dir=charts, reports_dir=reports)
+            cleaned_dir = root / "outputs" / "cleaned" / "job-abc"
+            cleaned_dir.mkdir(parents=True)
+            (cleaned_dir / "cleaned_data.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+
+            settings = SimpleNamespace(outputs_dir=root / "outputs", uploads_dir=uploads, charts_dir=charts, reports_dir=reports)
             _delete_artifacts(Job(job_id="job-abc"), settings)
 
             self.assertFalse(upload.exists())
             self.assertFalse(chart_dir.exists())
             self.assertFalse(chat_chart.exists())
             self.assertFalse(report_dir.exists())
+            self.assertFalse(cleaned_dir.exists())
             # Unrelated artifacts survive.
             other = charts / "chat_otherjob_deadbeef.png"
             other.write_bytes(b"png")
@@ -95,6 +100,7 @@ class TestDeleteJob(unittest.TestCase):
                 (root / sub).mkdir(parents=True)
             settings = SimpleNamespace(
                 uploads_dir=root / "uploads",
+                outputs_dir=root,
                 charts_dir=root / "charts",
                 reports_dir=root / "reports",
             )

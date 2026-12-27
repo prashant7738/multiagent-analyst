@@ -29,6 +29,8 @@ from jinja2 import Environment, FileSystemLoader
 from agents.agent_1 import GraphState
 from agents.llm_client import OPENAI_MODEL, chat_json
 from agents.chart_render_static import render_spec_png
+from agents.analysis.sales import describe_sales
+from agents.dates import date_notes
 from agents.chart_spec import SECTION_BY_FAMILY
 from agents.echarts_options import option_json as echarts_option_json
 from agents.report_style import (
@@ -219,13 +221,13 @@ def _extract_shape_explanation(state):
     row_explanations = []
     exact = int(row_accounting.get("exact_duplicates_removed", 0) or 0)
     canonical = int(row_accounting.get("rows_dropped_by_canonical_dedup", 0) or 0)
-    imputation_drop = int(row_accounting.get("rows_dropped_by_imputation", 0) or 0)
+    possible = int(row_accounting.get("possible_duplicates_kept", 0) or 0)
     if exact:
         row_explanations.append(f"{exact} row(s) removed as exact duplicates")
     if canonical:
         row_explanations.append(f"{canonical} row(s) removed as near-duplicates after category normalization")
-    if imputation_drop:
-        row_explanations.append(f"{imputation_drop} row(s) dropped per missing-value/identifier policy")
+    if possible:
+        row_explanations.append(f"{possible} identical row(s) kept because they may be separate sales")
 
     return {
         "raw_rows": raw_rows,
@@ -271,7 +273,6 @@ def _extract_quality_facts(state):
     row_accounting = column_ledger.get("row_accounting", {}) if isinstance(column_ledger, dict) else {}
     exact_duplicates = int(row_accounting.get("exact_duplicates_removed", 0) or 0)
     canonical_duplicates = int(row_accounting.get("rows_dropped_by_canonical_dedup", 0) or 0)
-    imputation_rows = int(row_accounting.get("rows_dropped_by_imputation", 0) or 0)
     return {
         "overall_quality_score": data_quality.get("overall_quality_score"),
         "overall_quality_score_pre_anomaly": data_quality.get("overall_quality_score_pre_anomaly"),
@@ -284,8 +285,8 @@ def _extract_quality_facts(state):
         "duplicates": {
             "exact_count": exact_duplicates,
             "near_duplicate_count": canonical_duplicates,
-            "rows_dropped_for_missing_values": imputation_rows,
-            "action": "exact duplicates removed; canonical near-duplicates collapsed; missing-value rows dropped per policy",
+            "possible_duplicates_kept": int(row_accounting.get("possible_duplicates_kept", 0) or 0),
+            "action": "repeats removed only where a receipt or order number proves them; other identical rows kept",
         },
         "duplicates_removed": exact_duplicates + canonical_duplicates,
         "missing_values": missing_values,
@@ -372,15 +373,19 @@ def _extract_data_quality_detail(state):
 
     exact_dups = int(row_accounting.get("exact_duplicates_removed", 0) or 0)
     near_dups = int(row_accounting.get("rows_dropped_by_canonical_dedup", 0) or 0)
+    possible_dups = int(row_accounting.get("possible_duplicates_kept", 0) or 0)
 
     duplicates = {
         "exact_duplicates_detected": exact_dups,
         "exact_duplicates_removed": exact_dups,
         "near_duplicates_detected": near_dups,
         "near_duplicates_removed": near_dups,
-        # Agent 3 removes exact duplicates unconditionally (Step 0) and
-        # near-duplicates after category canonicalization (Step 3b).
-        "action": "duplicates removed" if exact_dups > 0 else "no exact duplicates detected",
+        "possible_duplicates_kept": possible_dups,
+        "action": (
+            "duplicates removed" if exact_dups > 0
+            else "identical rows kept - they may be separate sales" if possible_dups > 0
+            else "no exact duplicates detected"
+        ),
         "near_duplicate_action": (
             "near-duplicates removed (post-canonicalization)" if near_dups > 0 else "none detected"
         ),
@@ -423,6 +428,43 @@ def _extract_data_quality_detail(state):
         "has_missing": bool(missing_rows),
     }
 
+
+
+def _plural(count: int, word: str) -> str:
+    return f"{count} {word}{'' if count == 1 else 's'}"
+
+
+def _extract_source_totals(state: dict) -> dict | None:
+    """Agent 5's comparison with the uploaded file, worded for the reader."""
+    result = (state.get("validation_report") or {}).get("source_totals")
+    if not result:
+        return None
+    left_out = (state.get("raw_profile") or {}).get("left_out_rows") or []
+    columns = []
+    for item in result.get("columns") or []:
+        notes = []
+        if item["unreadable_cells"]:
+            notes.append(f"{_plural(item['unreadable_cells'], 'cell')} could not be read as a number")
+        if item["unconfirmed_cells"]:
+            notes.append(f"{_plural(item['unconfirmed_cells'], 'cell')} could not be double-checked")
+        if item["repeated_rows_total"]:
+            notes.append(f"{item['repeated_rows_total']:,.2f} was in repeated receipts and counted once")
+        columns.append({**item, "note": "; ".join(notes) or "Same"})
+    status = result["status"]
+    if status == "match" and not columns:
+        status = "nothing_to_check"
+    return {
+        "status": status,
+        "label": {
+            "match": "Totals match your file", "explained": "Totals checked, with notes",
+            "mismatch": "Totals do not match your file",
+            "nothing_to_check": "No number columns to check",
+        }.get(status, "Totals could not be checked"),
+        "columns": columns,
+        "date_notes": date_notes(state.get("schema_blueprint") or {}),
+        "left_out_rows": left_out[:20],
+        "left_out_count": len(left_out),
+    }
 
 
 def _extract_correlation_facts(stats):
@@ -679,6 +721,8 @@ def _extract_insight_facts(state):
         "shape_explanation": _extract_shape_explanation(state),
         "data_quality": _extract_quality_facts(state),
         "data_quality_detail": _extract_data_quality_detail(state),
+        "source_totals": _extract_source_totals(state),
+        "sales": stats.get("sales"),
         "top_correlations": _extract_correlation_facts(stats),
         "excluded_columns": _extract_excluded_columns_facts(stats),
         "formulaic_pairs": _extract_formulaic_pairs_facts(stats),
@@ -700,6 +744,12 @@ def _extract_insight_facts(state):
 # ─────────────────────────────────────────────────────────────────────────────
 
 _CLAIM_PATTERN = re.compile(r"-?\d[\d,]*\.?\d*%?")
+
+
+_MONTH = r"(?:January|February|March|April|May|June|July|August|September|October|November|December)"
+_DATE_PATTERN = re.compile(
+    rf"\b\d{{4}}-\d{{2}}-\d{{2}}\b|\b\d{{1,2}} {_MONTH}(?: \d{{4}})?\b|\b{_MONTH} \d{{1,2}}, \d{{4}}\b|\b{_MONTH} \d{{4}}\b"
+)
 
 
 def _flatten_numeric_facts(insight_facts: dict) -> set[float]:
@@ -732,7 +782,7 @@ def _extract_numeric_claims(text: str) -> list[float]:
         return []
 
     claims = []
-    for match in _CLAIM_PATTERN.findall(text):
+    for match in _CLAIM_PATTERN.findall(_DATE_PATTERN.sub(" ", text)):
         has_percent = match.endswith("%")
         cleaned = match.rstrip("%").replace(",", "")
         if not cleaned or cleaned in {"-", "."}:
@@ -1045,7 +1095,11 @@ def _build_narrative_prompt_facts(insight_facts: dict) -> dict:
         for rule, detail in (anomalies.get("rule_details", {}) or {}).items()
         if isinstance(detail, dict)
     }
+    sales = insight_facts.get("sales")
+    if sales:
+        sales = {k: v for k, v in sales.items() if k not in {"by_day", "source", "weekdays"}}
     prompt_facts = {
+        "sales": sales,
         "dataset": insight_facts.get("dataset", {}),
         "shape_explanation": insight_facts.get("shape_explanation", {}),
         "data_quality": compact_quality,
@@ -1053,7 +1107,8 @@ def _build_narrative_prompt_facts(insight_facts: dict) -> dict:
         "top_correlations": insight_facts.get("top_correlations", []),
         "excluded_columns": insight_facts.get("excluded_columns", {}),
         "formulaic_pairs": insight_facts.get("formulaic_pairs", []),
-        "growth": insight_facts.get("growth", {}),
+        # A sales file has a like-for-like comparison in "sales"; month growth may end on a part month.
+        "growth": {} if sales else insight_facts.get("growth", {}),
         "rankings": _compact_dimension_sections(insight_facts.get("rankings", {})),
         "profit_breakdown": _compact_dimension_sections(insight_facts.get("profit_breakdown", {})),
         "cross_dimensional": _compact_cross_dimensional_facts(insight_facts.get("cross_dimensional", {})),
@@ -1139,6 +1194,40 @@ def _is_material_difference(top_share_pct, comparison_share_pct, threshold_multi
     absolute_test = (top_share_pct - comparison_share_pct) >= absolute_threshold_pct
     
     return ratio_test or absolute_test
+
+
+def _sales_narrative(insight_facts: dict) -> dict:
+    """The no-LLM wording for a sales file, in terms a shop owner uses."""
+    sales = insight_facts["sales"]
+    lines = describe_sales(sales)
+    score = (insight_facts.get("data_quality") or {}).get("overall_quality_score")
+    caveats = list(sales["notes"])
+    if score is not None and score < 80:
+        caveats.append(f"The file scored {score}/100 for quality, so treat these figures as a rough guide.")
+
+    actions = []
+    if sales["items"]:
+        actions.append(f"Keep {sales['items'][0]['name']} in stock: it brings in the most money.")
+    if sales["best_weekday"]:
+        actions.append(f"Plan staff and stock for {sales['best_weekday']['name']}, usually your strongest day.")
+    if sales["refunds"]:
+        actions.append(f"Look through the {_plural(sales['refund_count'], 'refund')} "
+                       f"({-sales['refunds']:,.2f} in total) for a repeated cause.")
+    actions.append("Upload a newer file later to see whether these patterns last.")
+    return {
+        "bottom_line": lines[0],
+        "plain_language_insights": (lines[1:] + caveats)[:6],
+        "story": {
+            "what_happened": " ".join(lines[:2]),
+            "why_it_matters": " ".join(lines[-2:]) if len(lines) > 3 else "This is the money your sales brought in.",
+            "what_to_do_next": " ".join(actions[:2]),
+        },
+        "recommendations": actions,
+    }
+
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count:,} {noun}" + ("" if count == 1 else "s")
 
 
 def _plain_language_fallback(insight_facts: dict) -> tuple[list[str], str]:
@@ -1287,7 +1376,11 @@ def _fallback_narrative(insight_facts: dict) -> dict:
         f"after cleaning, with an overall data quality score of {quality.get('overall_quality_score')}."
     )
 
-    key_findings = []
+    sales_lines = describe_sales(insight_facts["sales"]) if insight_facts.get("sales") else []
+    if sales_lines:
+        executive_summary = " ".join(sales_lines[:3])
+
+    key_findings = sales_lines[3:]
     for pair in insight_facts.get("top_correlations", []):
         sample_n = pair.get("n")
         sample_note = f", n={sample_n:,}" if sample_n else ""
@@ -1359,6 +1452,7 @@ def _fallback_narrative(insight_facts: dict) -> dict:
         "risks_and_caveats": risks_and_caveats,
         "recommendations": recommendations,
         "source": "fallback",
+        **(_sales_narrative(insight_facts) if insight_facts.get("sales") else {}),
     }
 
 
@@ -1748,7 +1842,12 @@ def _kpi_cards(facts: dict) -> list[dict]:
     quality = facts.get("data_quality") or {}
     validation = facts.get("validation") or {}
     reliability = facts.get("reliability") or {}
+    sales = facts.get("sales")
     cards = [
+        {"label": "Total sales", "value": f"{sales['total']:,.2f}",
+         "hint": f"After refunds, from {sales['first_day']} to {sales['last_day']}"},
+    ] if sales else []
+    cards += [
         {"label": "Rows analysed",
          "value": humanize_number(dataset.get("raw_rows")),
          "hint": "Each row is one record — e.g. one sale, order or entry"},
@@ -1802,12 +1901,11 @@ def _dataset_intro(facts: dict) -> list[str]:
             f"so nothing is counted twice."
         )
     missing_raw = quality.get("raw_missing_pct")
-    missing_left = quality.get("remaining_null_pct")
     if missing_raw is not None and missing_raw > 0:
-        msg = f"Some cells were empty ({float(missing_raw):g}% of the file); the pipeline filled them using standard rules"
-        if missing_left is not None and missing_left > 0:
-            msg += f", and {float(missing_left):g}% remain unfilled where filling would distort the data"
-        lines.append(msg + ".")
+        lines.append(
+            f"Some cells were empty ({float(missing_raw):g}% of the file). "
+            "We left them empty instead of guessing, so totals only use what you recorded."
+        )
     elif missing_raw == 0:
         lines.append("No empty cells were found — the file is complete.")
     raw_rows = dataset.get("raw_rows")
@@ -1817,7 +1915,7 @@ def _dataset_intro(facts: dict) -> list[str]:
         if diff > 0:
             lines.append(
                 f"After cleanup, <strong>{humanize_number(cleaned_rows)}</strong> records remain for analysis "
-                f"(the other {humanize_number(diff)} were exact duplicates or unusable rows)."
+                f"(the other {humanize_number(diff)} were repeated copies of the same receipt or order)."
             )
         else:
             lines.append(
@@ -1936,6 +2034,7 @@ def _render_html(insight_facts, narrative, chart_paths, state):
         story=narrative.get("story") or {},
         glossary=narrative.get("glossary_terms") or {},
         kpis=_kpi_cards(insight_facts),
+        sales_lines=describe_sales(insight_facts["sales"]) if insight_facts.get("sales") else [],
         dataset_intro=_dataset_intro(insight_facts),
         quality_verdict=_quality_verdict(quality),
         chart_sections=_group_by_section(entries),

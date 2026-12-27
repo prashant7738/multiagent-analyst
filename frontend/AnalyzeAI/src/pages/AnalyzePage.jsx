@@ -6,7 +6,6 @@ import AppLayout from "@/layouts/AppLayout";
 import Dropzone from "@/components/Dropzone";
 import RunSettings from "@/components/RunSettings";
 import PipelineTimeline, { PENDING, RUNNING, DONE, ERROR } from "@/components/PipelineTimeline";
-import ResultsView from "@/components/ResultsView";
 import ReportDashboard from "@/components/ReportDashboard";
 import DownloadReportModal from "@/components/DownloadReportModal";
 import DatasetChat from "@/components/DatasetChat";
@@ -26,7 +25,7 @@ const AGENTS = [
   {
     id: 3,
     name: "Preprocessing",
-    plain: "Cleans values: fixes types, fills gaps, clips outliers, normalizes.",
+    plain: "Reads amounts and dates, tidies labels, and flags gaps without changing your numbers.",
   },
   {
     id: 4,
@@ -48,7 +47,6 @@ const AGENTS = [
 const DEFAULT_RUN_CONFIG = {
   preprocessingProfile: "balanced",
   currencyMaxAbsValue: "1000000000",
-  knnImputerNeighbors: "5",
   reconciliationAbsTol: "1.0",
 };
 
@@ -61,11 +59,9 @@ const toNumberOrNull = (value) => {
 const buildAnalysisConfig = (config) => {
   const preprocessingConfig = {};
   const currencyMaxAbsValue = toNumberOrNull(config.currencyMaxAbsValue);
-  const knnImputerNeighbors = toNumberOrNull(config.knnImputerNeighbors);
   const reconciliationAbsTol = toNumberOrNull(config.reconciliationAbsTol);
 
   if (currencyMaxAbsValue != null) preprocessingConfig.currency_max_abs_value = currencyMaxAbsValue;
-  if (knnImputerNeighbors != null) preprocessingConfig.knn_imputer_neighbors = knnImputerNeighbors;
   if (reconciliationAbsTol != null) preprocessingConfig.reconciliation_abs_tol = reconciliationAbsTol;
 
   return {
@@ -551,7 +547,7 @@ export default function AnalyzePage() {
                 Analysis failed
               </h2>
               <p className="text-red-700 dark:text-red-400 text-sm mb-6">
-                {errorMessage}
+                {String(errorMessage).replace(/^Agent\s?\d:\s*/, "")}
               </p>
 
               <motion.button

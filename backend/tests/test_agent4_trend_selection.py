@@ -3,7 +3,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from agents import agent_4
+from agents.analysis import trends
+from agents.analysis.correlation import _correlation
 
 
 class TestAgent4TrendSelection(unittest.TestCase):
@@ -21,7 +22,7 @@ class TestAgent4TrendSelection(unittest.TestCase):
             "unrelated_numeric_field": [4, 1, 3, 2],
         })
 
-        correlation, _ = agent_4._correlation(frame, {})
+        correlation, _ = _correlation(frame, {})
 
         self.assertEqual(
             set(correlation["pearson"]),
@@ -35,7 +36,7 @@ class TestAgent4TrendSelection(unittest.TestCase):
             "quantity": [4, 1, 3, 2],
         })
 
-        regression, _ = agent_4._regression_trends(frame, {})
+        regression, _ = trends._regression_trends(frame, {})
 
         self.assertNotIn("order_date_year", regression)
         self.assertNotIn("order_date_month", regression)

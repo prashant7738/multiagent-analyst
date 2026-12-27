@@ -27,7 +27,7 @@ class TestDataQualityDetailFacts(unittest.TestCase):
                 "row_accounting": {
                     "exact_duplicates_removed": 3,
                     "rows_dropped_by_canonical_dedup": 2,
-                    "rows_dropped_by_imputation": 1,
+                    "possible_duplicates_kept": 1,
                 }
             },
         }
@@ -36,7 +36,7 @@ class TestDataQualityDetailFacts(unittest.TestCase):
 
         self.assertEqual(facts["duplicates"]["exact_count"], 3)
         self.assertEqual(facts["duplicates"]["near_duplicate_count"], 2)
-        self.assertEqual(facts["duplicates"]["rows_dropped_for_missing_values"], 1)
+        self.assertEqual(facts["duplicates"]["possible_duplicates_kept"], 1)
         details = {item["column"]: item for item in facts["missing_values"]}
         self.assertEqual(details["quantity"]["count"], 2)
         self.assertEqual(details["quantity"]["action"], "impute_median")

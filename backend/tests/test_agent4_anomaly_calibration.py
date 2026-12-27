@@ -13,7 +13,7 @@ import unittest
 
 import pandas as pd
 
-from agents import agent_4
+from agents.analysis import quality
 
 
 class TestIqrMultiplierConfig(unittest.TestCase):
@@ -21,7 +21,7 @@ class TestIqrMultiplierConfig(unittest.TestCase):
         # k=3.0 is Tukey's "far out" fence — deliberately wider than the k=1.5
         # "outer fence" used for clipping, so this branch flags (not clips) and
         # stops the ~24% over-flagging the 1.5x rule produced on skewed columns.
-        self.assertEqual(agent_4.ANOMALY_IQR_MULTIPLIER, 3.0)
+        self.assertEqual(quality.ANOMALY_IQR_MULTIPLIER, 3.0)
 
 
 class TestStructuralIssueClassification(unittest.TestCase):
@@ -37,7 +37,7 @@ class TestStructuralIssueClassification(unittest.TestCase):
             },
         }
 
-        result = agent_4._detect_data_quality_issues(df, schema)
+        result = quality._detect_data_quality_issues(df, schema)
 
         self.assertTrue(result["review_required"])
         self.assertNotIn("discount_rate out of [0, 100]", result["issues_by_rule"])
@@ -50,19 +50,19 @@ class TestStructuralIssueClassification(unittest.TestCase):
         # One huge but legitimate revenue value: a statistical outlier, not a
         # structural defect.
         df = pd.DataFrame({"revenue": [100, 120, 110, 130, 10_000_000]})
-        result = agent_4._detect_data_quality_issues(df, {"revenue": {"semantic_tag": "currency"}})
+        result = quality._detect_data_quality_issues(df, {"revenue": {"semantic_tag": "currency"}})
         self.assertEqual(result["data_quality_issue_rows"], 0)
 
     def test_negative_quantity_is_structural_issue(self):
         df = pd.DataFrame({"quantity": [5, 3, -2, 8]})
         schema = {"quantity": {"semantic_tag": "count"}}
-        result = agent_4._detect_data_quality_issues(df, schema)
+        result = quality._detect_data_quality_issues(df, schema)
         self.assertEqual(result["data_quality_issue_rows"], 1)
         self.assertTrue(any("quantity" in rule for rule in result["rules_checked"]))
 
     def test_discount_over_100_percent_is_structural_issue(self):
         df = pd.DataFrame({"discount_pct": [10.0, 25.0, 150.0, 0.0]})
-        result = agent_4._detect_data_quality_issues(df, {})
+        result = quality._detect_data_quality_issues(df, {})
         self.assertEqual(result["data_quality_issue_rows"], 1)
 
     def test_return_quantity_exceeding_order_quantity_is_structural_issue(self):
@@ -70,7 +70,7 @@ class TestStructuralIssueClassification(unittest.TestCase):
             "return_quantity": [1, 5, 0],
             "order_quantity":  [10, 2, 3],
         })
-        result = agent_4._detect_data_quality_issues(df, {})
+        result = quality._detect_data_quality_issues(df, {})
         # Only the middle row (5 > 2) violates the constraint.
         self.assertEqual(result["data_quality_issue_rows"], 1)
 
@@ -80,7 +80,7 @@ class TestStructuralIssueClassification(unittest.TestCase):
             "Units_range_failed": [0, 1, 0, 1],
             "revenue": [1, 2, 3, 4],
         })
-        result = agent_4._detect_data_quality_issues(df, {})
+        result = quality._detect_data_quality_issues(df, {})
         self.assertEqual(result["data_quality_issue_rows"], 2)
 
 
@@ -90,7 +90,7 @@ class TestDataQualityScorePenalty(unittest.TestCase):
         anomaly_summary = {"unique_flagged_row_pct": 24.0}
         dq_issues = {"data_quality_issue_row_pct": 0.0, "issues_by_rule": {}}
 
-        adjusted = agent_4._apply_anomaly_quality_penalty(dq, anomaly_summary, dq_issues)
+        adjusted = quality._apply_anomaly_quality_penalty(dq, anomaly_summary, dq_issues)
 
         # 24% statistical outliers must not cause a major penalty.
         self.assertLessEqual(adjusted["anomaly_quality_penalty"], 5.0)
@@ -102,19 +102,19 @@ class TestDataQualityScorePenalty(unittest.TestCase):
         anomaly_summary = {"unique_flagged_row_pct": 0.0}
         dq_issues = {"data_quality_issue_row_pct": 20.0, "issues_by_rule": {"quantity < 0": 20}}
 
-        adjusted = agent_4._apply_anomaly_quality_penalty(dq, anomaly_summary, dq_issues)
+        adjusted = quality._apply_anomaly_quality_penalty(dq, anomaly_summary, dq_issues)
 
         self.assertGreaterEqual(adjusted["data_quality_issue_penalty"], 15.0)
         self.assertLessEqual(adjusted["overall_quality_score"], 75.0)
 
     def test_structural_penalty_dominates_statistical_penalty(self):
         # Same row-pct for both signals -> structural must weigh far more.
-        dq_stat = agent_4._apply_anomaly_quality_penalty(
+        dq_stat = quality._apply_anomaly_quality_penalty(
             {"overall_quality_score": 100.0},
             {"unique_flagged_row_pct": 15.0},
             {"data_quality_issue_row_pct": 0.0},
         )
-        dq_struct = agent_4._apply_anomaly_quality_penalty(
+        dq_struct = quality._apply_anomaly_quality_penalty(
             {"overall_quality_score": 100.0},
             {"unique_flagged_row_pct": 0.0},
             {"data_quality_issue_row_pct": 15.0},

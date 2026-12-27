@@ -1,11 +1,11 @@
 # agents/agent_1  -- --- ----structural_profiler.py
-import csv
 import os
 import json
-from io import StringIO
 
 import numpy as np
 import pandas as pd
+from agents.money import numeric_text_pct
+from agents.table_reader import read_csv_table, read_sheet
 from main import GraphState, update_reliability
 
 # ---------------------------------------------------------------------------
@@ -158,17 +158,18 @@ def _detect_column_relationships(df: pd.DataFrame, profiles: dict) -> dict:
 
 
 def _analyze_parseability(series: pd.Series) -> dict:
-    """Estimate how much text in a column can be parsed as a datetime value."""
+    """Estimate how much text in a column can be parsed as a number or a date."""
     if pd.api.types.is_numeric_dtype(series) or pd.api.types.is_bool_dtype(series):
         return {"datetime_pct": 0.0}
 
     values = series.dropna().astype(str).str.strip()
     if values.empty:
-        return {"datetime_pct": 0.0}
+        return {"datetime_pct": 0.0, "numeric_pct": 0.0}
 
     parsed = pd.to_datetime(values, errors="coerce", format="mixed")
     datetime_pct = float(parsed.notna().sum()) / max(len(values), 1) * 100
-    return {"datetime_pct": round(datetime_pct, 2)}
+    numeric_pct = numeric_text_pct(values.str.replace(r"\s*%$", "", regex=True))
+    return {"datetime_pct": round(datetime_pct, 2), "numeric_pct": round(numeric_pct, 2)}
 
 
 def _analyze_format_hints(series: pd.Series, column_name: str) -> dict:
@@ -182,70 +183,14 @@ def _analyze_format_hints(series: pd.Series, column_name: str) -> dict:
 
     if any(symbol in sample for sample in samples for symbol in ("$", "€", "£", "¥", "₹")):
         hints["currency_like"] = True
+    if samples and all(sample.endswith("%") for sample in samples):
+        hints["percent_like"] = True
     if "date" in lowered_name or "time" in lowered_name or any("-" in sample and len(sample) >= 8 for sample in samples):
         hints["date_like"] = True
     if lowered_name.endswith("_id") or lowered_name == "id" or lowered_name.startswith("id_"):
         hints["identifier_like"] = True
 
     return hints
-
-
-def _read_csv_lines(csv_path: str) -> list[str]:
-    """Read CSV text using a small set of common encodings."""
-    encodings = ("utf-8-sig", "cp1252", "latin-1")
-
-    last_error = None
-    for encoding in encodings:
-        try:
-            with open(csv_path, "r", encoding=encoding, newline="") as handle:
-                return [line.rstrip("\n") for line in handle]
-        except UnicodeDecodeError as error:
-            last_error = error
-
-    raise UnicodeDecodeError(
-        last_error.encoding if last_error else "utf-8",
-        last_error.object if last_error else b"",
-        last_error.start if last_error else 0,
-        last_error.end if last_error else 0,
-        f"Unable to decode CSV using {', '.join(encodings)}"
-    )
-
-
-def _read_mixed_delimiter_csv(csv_path: str) -> pd.DataFrame:
-    """Read CSV files that mix comma- and semicolon-delimited rows."""
-    lines = _read_csv_lines(csv_path)
-
-    if not lines:
-        return pd.DataFrame()
-
-    # Detect header delimiter (same logic as data rows)
-    header_delimiter = ";" if lines[0].count(";") > lines[0].count(",") else ","
-    header = next(csv.reader([lines[0]], delimiter=header_delimiter, quotechar='"'))
-    buffer = StringIO()
-    writer = csv.writer(buffer)
-    writer.writerow(header)
-
-    for line in lines[1:]:
-        if not line.strip():
-            continue
-
-        delimiter = ";" if line.count(";") > line.count(",") else ","
-        fields = next(csv.reader([line], delimiter=delimiter, quotechar='"'))
-
-        if len(fields) != len(header):
-            alternate = "," if delimiter == ";" else ";"
-            alt_fields = next(csv.reader([line], delimiter=alternate, quotechar='"'))
-            if len(alt_fields) == len(header):
-                fields = alt_fields
-            else:
-                raise ValueError(
-                    f"Unable to parse row with {len(fields)} fields (expected {len(header)}): {line[:120]}"
-                )
-
-        writer.writerow(fields)
-
-    buffer.seek(0)
-    return pd.read_csv(buffer, low_memory=False)
 
 
 def _read_excel_file(file_path: str, sheet_name: str | int | None = None) -> pd.DataFrame:
@@ -267,7 +212,7 @@ def _read_excel_file(file_path: str, sheet_name: str | int | None = None) -> pd.
 
     if sheet_name is not None:
         try:
-            df = pd.read_excel(xls, sheet_name=sheet_name)
+            df = read_sheet(xls, sheet_name)
         except Exception as e:
             raise ValueError(f"Unable to read sheet '{sheet_name}': {e}")
         df.attrs["sheet_used"] = sheet_name
@@ -276,7 +221,7 @@ def _read_excel_file(file_path: str, sheet_name: str | int | None = None) -> pd.
 
     if len(all_sheets) == 1:
         try:
-            df = pd.read_excel(xls, sheet_name=all_sheets[0])
+            df = read_sheet(xls, all_sheets[0])
         except Exception as e:
             raise ValueError(f"Unable to read sheet '{all_sheets[0]}': {e}")
         df.attrs["sheet_used"] = all_sheets[0]
@@ -289,7 +234,7 @@ def _read_excel_file(file_path: str, sheet_name: str | int | None = None) -> pd.
     reference_columns = None
     for name in all_sheets:
         try:
-            sheet_df = pd.read_excel(xls, sheet_name=name)
+            sheet_df = read_sheet(xls, name)
         except Exception as e:
             raise ValueError(f"Unable to read sheet '{name}': {e}")
 
@@ -303,6 +248,7 @@ def _read_excel_file(file_path: str, sheet_name: str | int | None = None) -> pd.
         frames.append(sheet_df)
 
     df = pd.concat(frames, ignore_index=True, sort=False)
+    df.attrs["left_out_rows"] = [item for frame in frames for item in frame.attrs.get("left_out_rows", [])]
     df.attrs["sheet_used"] = "ALL (concatenated)"
     df.attrs["all_sheets"] = all_sheets
     df.attrs["schema_mismatch"] = schema_mismatch
@@ -384,8 +330,8 @@ def _load_dataframe(file_path: str, sheet_name: str | int | None = None) -> pd.D
     elif ext in (".parquet", ".pq"):
         return _read_parquet_file(file_path)
     else:
-        # CSV / TSV / missing extension — use the robust mixed-delimiter reader
-        return _read_mixed_delimiter_csv(file_path)
+        # CSV / TSV / missing extension
+        return read_csv_table(file_path)
 
 
 def _compute_agent1_confidence(raw_profile: dict, df: pd.DataFrame) -> tuple[float, list[str]]:
@@ -499,6 +445,7 @@ def agent1_structural_profiler(state: GraphState) -> GraphState:
         "distribution_analysis": distribution_analysis,
         "implicit_missing_values": implicit_missing_values,
         "column_relationships": column_relationships,
+        "left_out_rows": df.attrs.get("left_out_rows", []),
     }
 
     # Surface Excel sheet metadata, if applicable

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ChevronDown, ChevronUp, TrendingUp, TrendingDown, AlertCircle, AlertTriangle, CheckCircle, BarChart3, Download } from 'lucide-react';
 import { motion } from 'framer-motion';
 import DownloadReportModal from './DownloadReportModal';
+import SalesSummary from './SalesSummary';
 
 // Module scope, not inside ReportDashboard: a component defined inside another
 // component's render body gets a new identity every render, so React remounts it
@@ -79,7 +80,8 @@ const ReportDashboard = ({ reportData }) => {
 
   const quality = data_quality.overall_quality_score || 0;
   const validationScore = validation.overall_validation_score || 0;
-  const confidence = reportData_.reliability?.overall_confidence || 0.85;
+  const confidence = reportData_.reliability?.overall_confidence;
+  const ready = reportData_.reliability?.decision_readiness === "ready";
 
   // "llm" (OpenAI classified each column this run) or "fallback" (the LLM call
   // failed, so metadata-only heuristics were used instead) — see agent_2.py / result_builder.py.
@@ -135,9 +137,11 @@ const ReportDashboard = ({ reportData }) => {
             Analysis Results
           </h1>
           <p className="text-sm text-ink-secondary">
-            Comprehensive insights and metrics from your dataset
+            Figures and checks from your file
           </p>
         </motion.div>
+
+        <SalesSummary sales={reportData_.sales} totalsStatus={validation.source_totals?.status} />
 
         {/* Key Metrics */}
         <motion.div
@@ -148,42 +152,42 @@ const ReportDashboard = ({ reportData }) => {
         >
           {/* Quality Score */}
           <motion.div
-            className="border border-neutral-200 dark:border-neutral-800 rounded-sm p-6 bg-white dark:bg-neutral-900"
+            className="border border-line rounded-sm p-6 bg-raised"
             whileHover={{ y: -2 }}
           >
-            <p className="text-xs font-medium uppercase tracking-widest text-black dark:text-neutral-300 mb-3">Data Quality</p>
-            <p className="text-5xl font-bold text-black dark:text-white font-mono mb-2">
+            <p className="text-xs font-medium uppercase tracking-widest text-ink mb-3">Data Quality</p>
+            <p className="text-5xl font-bold text-ink font-mono mb-2">
               {animateNumbers ? <AnimatedCounter end={Math.round(quality)} animate={animateNumbers} /> : Math.round(quality)}
             </p>
-            <p className="text-xs text-black dark:text-neutral-300 font-medium">
+            <p className="text-xs text-ink font-medium">
               {quality >= 80 ? 'Excellent' : quality >= 60 ? 'Good' : 'Fair'}
             </p>
           </motion.div>
 
           {/* Validation Score */}
           <motion.div
-            className="border border-neutral-200 dark:border-neutral-800 rounded-sm p-6 bg-white dark:bg-neutral-900"
+            className="border border-line rounded-sm p-6 bg-raised"
             whileHover={{ y: -2 }}
           >
-            <p className="text-xs font-medium uppercase tracking-widest text-black dark:text-neutral-300 mb-3" style={{ color: 'black' }}>Validation</p>
-            <p className="text-5xl font-bold text-black dark:text-white font-mono mb-2" style={{ color: 'black' }}>
+            <p className="text-xs font-medium uppercase tracking-widest text-ink mb-3">Validation</p>
+            <p className="text-5xl font-bold text-ink font-mono mb-2">
               {animateNumbers ? <AnimatedCounter end={Math.round(validationScore)} animate={animateNumbers} /> : Math.round(validationScore)}
             </p>
-            <p className="text-xs text-black dark:text-neutral-300 font-medium" style={{ color: 'black' }}>
-              {validationScore >= 60 ? 'Verified' : 'Review Required'}
+            <p className="text-xs text-ink font-medium">
+              {validation.passed ? 'Passed' : 'Needs a check'}
             </p>
           </motion.div>
 
           {/* Confidence */}
           <motion.div
-            className="border border-neutral-200 dark:border-neutral-800 rounded-sm p-6 bg-white dark:bg-neutral-900"
+            className="border border-line rounded-sm p-6 bg-raised"
             whileHover={{ y: -2 }}
           >
-            <p className="text-xs font-medium uppercase tracking-widest text-black dark:text-neutral-300 mb-3" style={{ color: 'black' }}>Confidence</p>
-            <p className="text-5xl font-bold text-black dark:text-white font-mono mb-2" style={{ color: 'black' }}>
-              {animateNumbers ? <AnimatedCounter end={Math.round(confidence * 100)} animate={animateNumbers} suffix="%" /> : `${Math.round(confidence * 100)}%`}
+            <p className="text-xs font-medium uppercase tracking-widest text-ink mb-3">Confidence</p>
+            <p className="text-5xl font-bold text-ink font-mono mb-2">
+              {confidence == null ? "–" : <AnimatedCounter end={Math.round(confidence * 100)} animate={animateNumbers} suffix="%" />}
             </p>
-            <p className="text-xs text-black dark:text-neutral-300 font-medium" style={{ color: 'black' }}>Analysis Ready</p>
+            <p className="text-xs text-ink font-medium">{ready ? 'Ready to use' : 'Needs a check'}</p>
           </motion.div>
         </motion.div>
 
@@ -215,22 +219,22 @@ const ReportDashboard = ({ reportData }) => {
                 </div>
               )}
               {narrative_.executive_summary && (
-                <div className="border border-neutral-200 dark:border-neutral-800 p-4 rounded-sm bg-neutral-50 dark:bg-neutral-800">
-                  <p className="font-semibold text-black dark:text-white mb-2 text-sm">Executive Summary</p>
-                  <p className="text-black dark:text-neutral-200 text-sm leading-relaxed">{narrative_.executive_summary}</p>
+                <div className="border border-line p-4 rounded-sm bg-surface">
+                  <p className="font-semibold text-ink mb-2 text-sm">Executive Summary</p>
+                  <p className="text-ink text-sm leading-relaxed">{narrative_.executive_summary}</p>
                 </div>
               )}
               <div className="grid grid-cols-2 gap-4">
                 {facts_.dataset?.raw_rows && (
-                  <div className="border border-neutral-200 dark:border-neutral-800 p-4 rounded-sm bg-neutral-50 dark:bg-neutral-800">
-                    <p className="text-xs font-semibold text-black dark:text-neutral-300 uppercase tracking-widest">Records</p>
-                    <p className="text-3xl font-bold text-black dark:text-white mt-2">{facts_.dataset.raw_rows.toLocaleString()}</p>
+                  <div className="border border-line p-4 rounded-sm bg-surface">
+                    <p className="text-xs font-semibold text-ink uppercase tracking-widest">Records</p>
+                    <p className="text-3xl font-bold text-ink mt-2">{facts_.dataset.raw_rows.toLocaleString()}</p>
                   </div>
                 )}
                 {facts_.dataset?.raw_cols && (
-                  <div className="border border-neutral-200 dark:border-neutral-800 p-4 rounded-sm bg-neutral-50 dark:bg-neutral-800">
-                    <p className="text-xs font-semibold text-black dark:text-neutral-300 uppercase tracking-widest">Columns</p>
-                    <p className="text-3xl font-bold text-black dark:text-white mt-2">{facts_.dataset.raw_cols}</p>
+                  <div className="border border-line p-4 rounded-sm bg-surface">
+                    <p className="text-xs font-semibold text-ink uppercase tracking-widest">Columns</p>
+                    <p className="text-3xl font-bold text-ink mt-2">{facts_.dataset.raw_cols}</p>
                   </div>
                 )}
               </div>
@@ -246,15 +250,15 @@ const ReportDashboard = ({ reportData }) => {
                     key={idx}
                     initial={{ opacity: 0, y: 5 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="border border-neutral-200 dark:border-neutral-800 p-4 rounded-sm bg-neutral-50 dark:bg-neutral-800"
+                    className="border border-line p-4 rounded-sm bg-surface"
                   >
                     <div className="flex gap-3">
                       <div className="shrink-0">
-                        <div className="flex items-center justify-center h-7 w-7 rounded-full bg-neutral-300 dark:bg-neutral-600 text-black dark:text-white">
+                        <div className="flex items-center justify-center h-7 w-7 rounded-full bg-line text-ink">
                           <span className="font-bold text-xs">{idx + 1}</span>
                         </div>
                       </div>
-                      <p className="text-black dark:text-neutral-200 text-sm leading-relaxed mt-1">{finding}</p>
+                      <p className="text-ink text-sm leading-relaxed mt-1">{finding}</p>
                     </div>
                   </motion.div>
                 ))}
@@ -267,20 +271,20 @@ const ReportDashboard = ({ reportData }) => {
             <SectionCard title="Insights" icon={TrendingUp} sectionKey="insights">
               <div className="space-y-4">
                 {narrative_.bottom_line && (
-                  <div className="border-l-4 border-neutral-300 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-800 p-4 rounded-sm">
-                    <p className="font-semibold text-black dark:text-white text-sm mb-1">💡 Bottom Line</p>
-                    <p className="text-black dark:text-neutral-200 text-sm leading-relaxed">{narrative_.bottom_line}</p>
+                  <div className="border-l-4 border-line bg-surface p-4 rounded-sm">
+                    <p className="font-semibold text-ink text-sm mb-1">💡 Bottom Line</p>
+                    <p className="text-ink text-sm leading-relaxed">{narrative_.bottom_line}</p>
                   </div>
                 )}
                 <div className="space-y-2">
                   {narrative_.plain_language_insights.map((insight, idx) => (
                     <motion.div key={idx} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className="flex gap-3">
                       <div className="shrink-0 mt-1">
-                        <div className="flex items-center justify-center h-5 w-5 rounded-full bg-neutral-200 dark:bg-neutral-700">
-                          <span className="h-2 w-2 rounded-full bg-neutral-600 dark:bg-neutral-400" />
+                        <div className="flex items-center justify-center h-5 w-5 rounded-full bg-line">
+                          <span className="h-2 w-2 rounded-full bg-ink-secondary" />
                         </div>
                       </div>
-                      <p className="text-black dark:text-neutral-200 text-sm leading-relaxed">{insight}</p>
+                      <p className="text-ink text-sm leading-relaxed">{insight}</p>
                     </motion.div>
                   ))}
                 </div>
@@ -294,29 +298,29 @@ const ReportDashboard = ({ reportData }) => {
               <div className="space-y-6">
                 {narrative_.recommendations && narrative_.recommendations.length > 0 && (
                   <div>
-                    <h4 className="font-semibold text-black dark:text-white mb-3 text-sm">Recommended Actions</h4>
+                    <h4 className="font-semibold text-ink mb-3 text-sm">Recommended Actions</h4>
                     <div className="space-y-2">
                       {narrative_.recommendations.map((rec, idx) => (
                         <motion.div
                           key={idx}
                           initial={{ opacity: 0, x: -10 }}
                           animate={{ opacity: 1, x: 0 }}
-                          className="border-l-4 border-neutral-300 dark:border-neutral-600 bg-neutral-50 dark:bg-neutral-800 p-3 rounded-sm"
+                          className="border-l-4 border-line bg-surface p-3 rounded-sm"
                         >
-                          <p className="text-black dark:text-neutral-200 text-sm">{rec}</p>
+                          <p className="text-ink text-sm">{rec}</p>
                         </motion.div>
                       ))}
                     </div>
                   </div>
                 )}
                 {narrative_.risks_and_caveats && narrative_.risks_and_caveats.length > 0 && (
-                  <div className="pt-6 border-t border-neutral-200 dark:border-neutral-800">
-                    <h4 className="font-semibold text-black dark:text-white mb-3 text-sm">Important Considerations</h4>
+                  <div className="pt-6 border-t border-line">
+                    <h4 className="font-semibold text-ink mb-3 text-sm">Important Considerations</h4>
                     <div className="space-y-2">
                       {narrative_.risks_and_caveats.map((risk, idx) => (
-                        <motion.div key={idx} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className="flex gap-3 p-3 border border-neutral-200 dark:border-neutral-800 rounded-sm bg-neutral-50 dark:bg-neutral-800">
-                          <AlertCircle className="w-5 h-5 text-black dark:text-neutral-300 shrink-0 mt-0.5" />
-                          <p className="text-sm text-black dark:text-neutral-200">{risk}</p>
+                        <motion.div key={idx} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className="flex gap-3 p-3 border border-line rounded-sm bg-surface">
+                          <AlertCircle className="w-5 h-5 text-ink shrink-0 mt-0.5" />
+                          <p className="text-sm text-ink">{risk}</p>
                         </motion.div>
                       ))}
                     </div>
@@ -331,10 +335,10 @@ const ReportDashboard = ({ reportData }) => {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="border border-neutral-200 dark:border-neutral-800 rounded-sm p-8 bg-white dark:bg-neutral-900 text-center mb-12"
+          className="border border-line rounded-sm p-8 bg-raised text-center mb-12"
         >
-          <h2 className="text-2xl font-serif font-bold text-black dark:text-white mb-3">Export Your Report</h2>
-          <p className="text-black dark:text-neutral-300 max-w-2xl mx-auto mb-6 text-sm">
+          <h2 className="text-2xl font-serif font-bold text-ink mb-3">Export Your Report</h2>
+          <p className="text-ink max-w-2xl mx-auto mb-6 text-sm">
             Download your complete analysis with executive summary, findings, quality metrics, and recommendations.
           </p>
           <motion.button
@@ -350,8 +354,8 @@ const ReportDashboard = ({ reportData }) => {
         </motion.div>
 
         {/* Footer */}
-        <div className="text-center text-sm text-black dark:text-neutral-300 pt-8 border-t border-neutral-200 dark:border-neutral-800">
-          <p className="font-medium">Powered by AI-driven analysis pipeline</p>
+        <div className="text-center text-sm text-ink pt-8 border-t border-line">
+          <p className="font-medium">Figures are calculated from your file. AI may help with the wording.</p>
         </div>
       </div>
 

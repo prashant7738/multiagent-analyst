@@ -3,7 +3,7 @@
 Two document families are embedded into the SAME table, scoped by ``job_id``:
 
 * ``row``     — one document per (possibly sampled) row of the ORIGINAL uploaded CSV
-                (``job.csv_path``), human-readable, for record-level lookups.
+                (the job's cleaned export), human-readable, for record-level lookups.
 * everything else (``dataset_summary``, ``column_meta``, ``descriptive_stat``,
   ``correlation``, ``trend``, ``ranking``, ``anomaly_summary``, ``quality_validation``,
   ``narrative_summary``, ``key_finding``, ``existing_charts``) — derived from
@@ -11,11 +11,9 @@ Two document families are embedded into the SAME table, scoped by ``job_id``:
   Agents 1-6 already computed over the FULL dataset. These stay accurate even
   when rows are sampled.
 
-Row embedding intentionally reads ``job.csv_path`` (the original per-job upload
-under ``backend/uploads/``) rather than Agent 3's cleaned export
-(``outputs/cleaned_data.csv``) — that path is a single hardcoded file shared by
-EVERY job (see agent_3.py `_export_cleaned_dataset`), so using it here would let
-concurrent/later jobs silently overwrite each other's indexed data.
+Row embedding reads the job's own cleaned export (original columns, amounts as
+plain numbers, no title or total lines) and falls back to the upload when a job
+has no export.
 
 Building the index calls an external embeddings API and can take a while for
 large files, so it must always run in a background thread (see
@@ -38,6 +36,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 from pgvector.psycopg import register_vector
 
+from agents.analysis.sales import describe_sales
 from agents.llm_client import embed_batch
 from api.config import get_settings
 from api.services.db_pool import get_pool
@@ -54,6 +53,7 @@ _DIMENSION_MIGRATED = False
 _ALWAYS_INCLUDE_FACT_TYPES = (
     "dataset_summary",
     "columns_overview",
+    "sales",
     "narrative_summary",
     "key_finding",
     "anomaly_summary",
@@ -74,6 +74,7 @@ _MAX_ALWAYS_INCLUDED_FACTS = 110
 _ALWAYS_INCLUDE_PRIORITY = {
     "dataset_summary": 0,
     "columns_overview": 1,
+    "sales": 1,
     "quality_validation": 2,
     "narrative_summary": 3,
     "anomaly_summary": 4,
@@ -419,6 +420,14 @@ def _facts_to_documents(context: dict[str, Any]) -> list[dict[str, Any]]:
             "metadata": {"columns": all_cols},
         })
 
+    if context.get("sales"):
+        sales = context["sales"]
+        docs.append({
+            "doc_type": "sales",
+            "text": " ".join(describe_sales(sales) + [f"Sales are read from the column {sales['amount_from']}."]),
+            "metadata": {"amount_from": sales["amount_from"], "total": sales["total"], "refunds": sales["refunds"]},
+        })
+
     for col, metrics in (context.get("descriptive_stats") or {}).items():
         docs.append({
             "doc_type": "descriptive_stat",
@@ -598,8 +607,10 @@ def build_rag_index(job: "Job") -> dict[str, int]:
     row_docs: list[dict[str, Any]] = []
     total_rows = 0
     sampled_rows = 0
-    if job.csv_path and os.path.exists(job.csv_path):
-        sampled_df, total_rows = _read_and_sample_rows(job.csv_path, get_settings().rag_max_rows)
+    export = (job.state or {}).get("cleaned_csv_path") or ""
+    rows_path = export if os.path.exists(export) else job.csv_path
+    if rows_path and os.path.exists(rows_path):
+        sampled_df, total_rows = _read_and_sample_rows(rows_path, get_settings().rag_max_rows)
         sampled_rows = len(sampled_df)
         for idx, row in sampled_df.iterrows():
             row_dict = row.where(pd.notna(row), None).to_dict()

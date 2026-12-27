@@ -1,5 +1,6 @@
 import re
 import os
+import uuid
 from pathlib import Path
 
 import numpy as np
@@ -7,6 +8,9 @@ import pandas as pd
 
 from agents.agent_1 import GraphState
 from main import update_reliability
+from agents.column_names import is_sale_number_name, name_tokens
+from agents.dates import read_dates
+from agents.money import MISSING_TEXT, parse_money
 from agents.rule_definitions import rule_manifest
 
 
@@ -52,8 +56,7 @@ PREPROCESSING_PROFILES = {
 }
 
 DEFAULT_PROFILE = "balanced"
-DEFAULT_KNN_NEIGHBORS = 5
-DEFAULT_ITERATIVE_MAX_ITER = 10
+CLEANED_DIR = os.path.join("outputs", "cleaned")
 
 
 def _verbose_logging_enabled():
@@ -65,8 +68,6 @@ class ColumnLedger:
     """Tracks per-column transformation details for the final report."""
     def __init__(self):
         self.columns = {}  # col_name -> {action, before_nulls_pct, after_nulls_pct, parse_fail_pct, range_fail_pct, notes}
-        self.clip_bounds = {}  # col_name -> {lower, upper}
-        self.clip_post_bounds = {}  # col_name -> {min, max}
         self.validation_failures = {}  # check_name -> {count, rows_affected_pct, note}
         self.rows_removed = 0
     
@@ -93,12 +94,6 @@ class ColumnLedger:
             self.columns[col_name] = {}
         self.columns[col_name]["range_fail_pct"] = round(pct, 2)
         self.columns[col_name]["range_fail_count"] = count
-    
-    def record_clip_bounds(self, col_name, lower, upper):
-        self.clip_bounds[col_name] = {"lower": float(lower), "upper": float(upper)}
-    
-    def record_clip_post_bounds(self, col_name, min_val, max_val):
-        self.clip_post_bounds[col_name] = {"min": float(min_val), "max": float(max_val)}
     
     def record_validation_failure(self, check_name, count, total_rows):
         pct = (count / max(total_rows, 1)) * 100
@@ -140,13 +135,30 @@ def dedup_exact_rows(df, expected_duplicate_count=None):
     return deduped, actual_duplicate_count, samples
 
 
-def _assert_row_survival_or_abort(input_row_count, cleaned_row_count, step_name):
-    min_allowed = int(np.ceil(0.5 * input_row_count))
-    if cleaned_row_count < min_allowed:
-        raise ValueError(
-            f"ABORT: only {cleaned_row_count}/{input_row_count} rows survived {step_name} "
-            "- likely a bug, not real duplicates. Halting pipeline."
-        )
+def _sale_number_column(df):
+    """A receipt/order-style column that is unique once exact copies are ignored, if any."""
+    distinct = df.drop_duplicates()
+    for col in df.columns:
+        if is_sale_number_name(col) and distinct[col].notna().all() and distinct[col].is_unique:
+            return col
+    return None
+
+
+def remove_proven_duplicates(df):
+    """Drop repeated rows only when a sale number proves they are the same sale.
+
+    Two identical coffees sold on one day look exactly like a duplicated row,
+    so without that proof the rows are kept and reported instead.
+    Returns (df, removed_count, kept_count, sale_number_column).
+    """
+    duplicate_count = int(df.duplicated().sum())
+    if not duplicate_count:
+        return df, 0, 0, None
+    key = _sale_number_column(df)
+    if key is None:
+        return df, 0, duplicate_count, None
+    deduped, removed_count, _ = dedup_exact_rows(df)
+    return deduped, removed_count, 0, key
 
 
 def _detect_dataset_domain(schema_blueprint):
@@ -185,8 +197,6 @@ def _build_preprocessing_config(state_config, requested_profile, schema_blueprin
         "max_reasonable_tax_rate": base_profile["max_reasonable_tax_rate"],
         "reconciliation_rel_tol": base_profile["reconciliation_rel_tol"],
         "reconciliation_abs_tol": base_profile["reconciliation_abs_tol"],
-        "knn_imputer_neighbors": DEFAULT_KNN_NEIGHBORS,
-        "iterative_imputer_max_iter": DEFAULT_ITERATIVE_MAX_ITER,
         "quality_weights": base_profile["quality_weights"].copy(),
     }
     if not isinstance(state_config, dict):
@@ -197,8 +207,6 @@ def _build_preprocessing_config(state_config, requested_profile, schema_blueprin
         "max_reasonable_tax_rate",
         "reconciliation_rel_tol",
         "reconciliation_abs_tol",
-        "knn_imputer_neighbors",
-        "iterative_imputer_max_iter",
     ]:
         if key in state_config:
             cfg[key] = state_config[key]
@@ -223,7 +231,12 @@ def _canonicalize_text_values(series):
     canonical = canonical.str.replace(r"[_\-]+", " ", regex=True)
     canonical = canonical.str.replace(r"\s+", " ", regex=True).str.strip()
     canonical = _normalize_missing_text(canonical)
-    return canonical.str.casefold().str.title()
+    spellings = canonical.value_counts()
+    most_used = {}
+    for spelling in spellings.index:
+        label = spelling.title() if spelling.islower() else spelling
+        most_used.setdefault(spelling.casefold(), label)
+    return canonical.str.casefold().map(most_used).astype("string")
 
 
 def _normalize_category_label(value):
@@ -322,6 +335,8 @@ def _build_canonical_category_map(value_counts):
         if min(len(a), len(b)) < FUZZY_MATCH_MIN_LENGTH:
             return False
         if a[0].lower() != b[0].lower():
+            return False
+        if re.findall(r"\d+", a) != re.findall(r"\d+", b):  # "Tea 250g" is not a typo of "Tea 500g"
             return False
         distance = _levenshtein_distance(a, b)
         if distance > FUZZY_MATCH_MAX_DISTANCE:
@@ -449,53 +464,6 @@ def _fuzzy_canonicalize_categories(df, schema_blueprint):
     return df, notes, normalization_applied
 
 
-def _normalize_currency_text(value):
-    if pd.isna(value):
-        return pd.NA
-
-    text = str(value).strip()
-    if not text:
-        return text
-
-    text = re.sub(r"^\((.+)\)$", r"-\1", text)
-    text = re.sub(r"[₹$€£¥₩\s]", "", text)
-    text = re.sub(r"(?i)^rs\.?", "", text)
-    text = re.sub(r"(?i)\b(?:usd|eur|gbp|inr|aud|cad|jpy|cny|rmb|yen|won)\b", "", text).strip()
-
-    sign = ""
-    if text[:1] in {"+", "-"}:
-        sign = text[0]
-        text = text[1:]
-
-    if not text:
-        return pd.NA
-
-    last_comma = text.rfind(",")
-    last_dot = text.rfind(".")
-
-    if last_comma != -1 and last_dot != -1:
-        decimal_sep = "," if last_comma > last_dot else "."
-        thousands_sep = "." if decimal_sep == "," else ","
-        text = text.replace(thousands_sep, "")
-        text = text.replace(decimal_sep, ".")
-    elif last_comma != -1:
-        tail = text[last_comma + 1 :]
-        if re.fullmatch(r"\d{2}", tail):
-            text = text[:last_comma].replace(",", "") + "." + tail
-        else:
-            text = text.replace(",", "")
-    elif last_dot != -1:
-        tail = text[last_dot + 1 :]
-        if re.fullmatch(r"\d{1,2}", tail):
-            text = text[:last_dot].replace(".", "") + "." + tail
-        elif re.fullmatch(r"\d{3}", tail):
-            text = text.replace(".", "")
-        else:
-            text = text[:last_dot].replace(".", "") + "." + tail
-
-    return f"{sign}{text}" if sign else text
-
-
 def _is_categorical_for_encoding(meta):
     if not isinstance(meta, dict):
         return False
@@ -541,19 +509,19 @@ def _is_count_field(col, meta):
     return bool(re.search(r"\b(count|counts|qty|quantity|quantities|units|num|number)\b", col.lower()))
 
 
-def _resolve_business_keys(df, schema_blueprint):
-    key_cols = [
-        col for col, meta in schema_blueprint.items()
-        if col in df.columns and meta.get("is_identifier")
-    ]
-    if key_cols:
-        return key_cols
+def _blank_missing_text(series):
+    """Blank out placeholders such as "N/A" so they are not reported as unreadable."""
+    if pd.api.types.is_numeric_dtype(series):
+        return series
+    is_placeholder = series.map(lambda v: isinstance(v, str) and v.strip().lower() in MISSING_TEXT).astype(bool)
+    return series.mask(is_placeholder)
 
-    fallback_priority = ["transaction_id", "order_id", "invoice_id", "customer_id", "id"]
-    fallback = [col for col in fallback_priority if col in df.columns]
-    if fallback:
-        return fallback
-    return []
+
+def _parse_number_column(series):
+    """Read numbers from text, treating "12%" as 12."""
+    if not pd.api.types.is_numeric_dtype(series):
+        series = series.map(lambda v: re.sub(r"\s*%\s*$", "", v) if isinstance(v, str) else v)
+    return parse_money(series)
 
 
 def _coerce_types(df, schema_blueprint):
@@ -566,18 +534,16 @@ def _coerce_types(df, schema_blueprint):
         intended = meta.get("intended_type", "string")
         try:
             if intended in ("float", "int"):
-                before_nulls = df[col].isna().sum()
-                df[col] = pd.to_numeric(df[col], errors="coerce")
+                before_nulls = _blank_missing_text(df[col]).isna().sum()
+                df[col] = _parse_number_column(df[col])
                 new_nulls = int(df[col].isna().sum() - before_nulls)
                 if new_nulls > 0:
                     notes.append(f"{col}: {new_nulls} values could not be cast to {intended} -> NaN")
-                if intended == "int" and df[col].isna().sum() == 0:
+                if intended == "int" and df[col].notna().all() and (df[col] % 1 == 0).all():
                     df[col] = df[col].astype(int)
             elif intended == "datetime":
-                # format="mixed" parses each value against its own format instead of locking
-                # onto the first row's format and NaT-ing every other format in the column.
-                df[col] = pd.to_datetime(df[col], format="mixed", errors="coerce")
-                notes.append(f"{col}: coerced to datetime")
+                df[col], meta["date_reading"] = read_dates(df[col])
+                notes.append(f"{col}: read as dates {meta['date_reading']}")
             elif intended == "boolean":
                 df[col] = df[col].map(
                     lambda x: True if str(x).strip().lower() in ("true", "1", "yes")
@@ -595,7 +561,6 @@ def _coerce_types(df, schema_blueprint):
 
 def _clean_currency_values(df, schema_blueprint, config, ledger=None):
     notes = []
-    critical_errors = []
 
     for col, meta in schema_blueprint.items():
         if col not in df.columns:
@@ -612,9 +577,8 @@ def _clean_currency_values(df, schema_blueprint, config, ledger=None):
         original_nulls = int(original_series.isna().sum())
         before_null_pct = (original_nulls / max(len(df), 1)) * 100
 
-        working = original_series.map(_normalize_currency_text)
-
-        parsed = pd.to_numeric(working, errors="coerce")
+        parsed = parse_money(original_series)
+        original_series = _blank_missing_text(original_series)
         parse_failed_mask = original_series.notna() & parsed.isna()
         parse_failed_col = f"{col}_parse_failed"
 
@@ -637,19 +601,14 @@ def _clean_currency_values(df, schema_blueprint, config, ledger=None):
                 ledger.record_parse_failure(col, failed_pct, failed_count)
 
         if parsed.notna().sum() == 0:
-            critical_errors.append(
-                f"Agent3: CRITICAL currency parse assertion failed for [{col}] - column is 100% null"
-            )
+            notes.append(f"{col}: no readable amounts in this column - review")
             continue
 
-        max_abs = float(parsed.abs().max(skipna=True))
-        if np.isfinite(max_abs) and max_abs > config["currency_max_abs_value"]:
-            critical_errors.append(
-                f"Agent3: CRITICAL currency plausibility assertion failed for [{col}] "
-                f"(max abs {max_abs:.2f})"
-            )
+        max_abs = float(parsed.abs().max())
+        if max_abs > config["currency_max_abs_value"]:
+            notes.append(f"{col}: contains unusually large amounts (up to {max_abs:,.2f}) - review")
 
-    return df, notes, critical_errors
+    return df, notes
 
 
 def _standardize_text_columns(df, schema_blueprint):
@@ -683,11 +642,6 @@ def _standardize_text_columns(df, schema_blueprint):
             notes.append(f"{col}: text standardized (strip + null normalization)")
 
     return df, notes
-
-
-def _dedup_after_canonicalization(df):
-    deduped, removed_count, samples = dedup_exact_rows(df)
-    return deduped, removed_count, samples
 
 
 ONE_HOT_LOW_CARDINALITY = 10  # <= this: standard full one-hot encoding
@@ -819,428 +773,29 @@ def _encode_categorical_columns(df, schema_blueprint):
     return df, notes
 
 
-def _remove_duplicates(df, schema_blueprint):
-    before = len(df)
-    key_cols = _resolve_business_keys(df, schema_blueprint)
+def _impute(df, schema_blueprint):
+    """Label blank categories "Unknown"; leave every other blank blank.
 
-    if key_cols:
-        df = df.drop_duplicates(subset=key_cols).reset_index(drop=True)
-    else:
-        df = df.drop_duplicates().reset_index(drop=True)
-
-    return df, before - len(df), key_cols
-
-
-def _multivariate_imputation_frame(df, schema_blueprint):
-    """Build a numeric frame suitable for KNN or iterative imputation."""
-    numeric_cols = []
-    for col, meta in schema_blueprint.items():
-        if col not in df.columns:
-            continue
-        if meta.get("semantic_tag") in {"identifier", "datetime", "currency", "financial"}:
-            continue
-        if pd.api.types.is_numeric_dtype(df[col]) and not pd.api.types.is_bool_dtype(df[col]):
-            numeric_cols.append(col)
-
-    if not numeric_cols:
-        return pd.DataFrame(index=df.index)
-
-    return df[numeric_cols].apply(pd.to_numeric, errors="coerce")
-
-
-def _run_knn_imputer(df, schema_blueprint, config):
-    """Run a KNN imputer across eligible numeric columns."""
-    from sklearn.impute import KNNImputer
-
-    numeric_frame = _multivariate_imputation_frame(df, schema_blueprint)
-    if numeric_frame.shape[1] < 1:
-        raise ValueError("no eligible numeric columns available for KNN imputation")
-
-    neighbors = int(config.get("knn_imputer_neighbors", DEFAULT_KNN_NEIGHBORS) or DEFAULT_KNN_NEIGHBORS)
-    neighbors = max(1, min(neighbors, max(len(numeric_frame) - 1, 1)))
-    imputer = KNNImputer(n_neighbors=neighbors)
-    imputed = imputer.fit_transform(numeric_frame)
-    return pd.DataFrame(imputed, index=df.index, columns=numeric_frame.columns)
-
-
-def _run_iterative_imputer(df, schema_blueprint, config):
-    """Run an iterative multivariate imputer across eligible numeric columns."""
-    from sklearn.experimental import enable_iterative_imputer  # noqa: F401
-    from sklearn.impute import IterativeImputer
-
-    numeric_frame = _multivariate_imputation_frame(df, schema_blueprint)
-    if numeric_frame.shape[1] < 1:
-        raise ValueError("no eligible numeric columns available for iterative imputation")
-
-    max_iter = int(config.get("iterative_imputer_max_iter", DEFAULT_ITERATIVE_MAX_ITER) or DEFAULT_ITERATIVE_MAX_ITER)
-    imputer = IterativeImputer(random_state=0, max_iter=max_iter, initial_strategy="median")
-    imputed = imputer.fit_transform(numeric_frame)
-    return pd.DataFrame(imputed, index=df.index, columns=numeric_frame.columns)
-
-
-def _mark_column_dropped(schema_blueprint, col, reason):
-    """Record that a column was removed during preprocessing."""
-    meta = schema_blueprint.setdefault(col, {})
-    meta["analysis_allowed"] = False
-    meta["dropped_by_imputation"] = True
-    meta["encoding_strategy"] = {"method": "none", "reason": "column dropped during preprocessing"}
-    meta["notes"] = reason
-
-
-def _impute(df, schema_blueprint, config=None):
+    A shop's report must add up to its own records, so missing quantities,
+    amounts and dates are reported, never estimated, and no row is dropped.
+    """
     notes = []
     df = df.copy()
-    config = config or {}
-    rows_before = len(df)
-    drop_mask = pd.Series([False] * len(df), index=df.index)
-    multivariate_cache = {}
-
-    def _get_multivariate_result(method_name):
-        if method_name in multivariate_cache:
-            return multivariate_cache[method_name]
-        if method_name == "knn":
-            multivariate_cache[method_name] = _run_knn_imputer(df, schema_blueprint, config)
-        elif method_name == "iterative":
-            multivariate_cache[method_name] = _run_iterative_imputer(df, schema_blueprint, config)
-        else:
-            raise ValueError(f"unsupported multivariate imputation method '{method_name}'")
-        return multivariate_cache[method_name]
-
     for col, meta in schema_blueprint.items():
         if col not in df.columns:
             continue
-
-        strategy = meta.get("imputation_strategy", "none")
-        null_policy = meta.get("null_policy", {}) if isinstance(meta.get("null_policy"), dict) else {}
-        null_action = null_policy.get("action")
-        null_reason = null_policy.get("reason", "")
         missing_count = int(df[col].isna().sum())
         if missing_count == 0:
             continue
 
-        # Defence-in-depth: financial figures must never be estimated regardless
-        # of what arrived in the blueprint.  If Agent 2's post-processing was
-        # bypassed or the blueprint was built by the fallback path, enforce the
-        # rule here so imputation cannot corrupt currency/financial columns.
-        if meta.get("semantic_tag") in {"currency", "financial"}:
-            notes.append(
-                f"{col}: {missing_count} NaNs flagged only; no fill applied "
-                f"(currency/financial — imputation blocked in Agent 3)"
-            )
-            continue
-
-        try:
-            if null_action == "flag_only":
-                reason_text = f" ({null_reason})" if null_reason else ""
-                notes.append(f"{col}: {missing_count} NaNs flagged only; no fill applied{reason_text}")
-                continue
-            if null_action == "drop_rows":
-                drop_mask = drop_mask | df[col].isna()
-                reason_text = f" ({null_reason})" if null_reason else ""
-                notes.append(f"{col}: {missing_count} rows flagged for drop{reason_text}")
-                continue
-            if null_action == "impute_mean":
-                fill_value = df[col].mean()
-                if pd.isna(fill_value):
-                    notes.append(f"{col}: mean imputation skipped (all values missing/non-numeric)")
-                    continue
-                df[col] = df[col].fillna(fill_value)
-                reason_text = f" ({null_reason})" if null_reason else ""
-                notes.append(f"{col}: imputed {missing_count} NaNs with mean ({fill_value:.4f}){reason_text}")
-                continue
-            if null_action == "impute_median":
-                fill_value = df[col].median()
-                if pd.isna(fill_value):
-                    notes.append(f"{col}: median imputation skipped (all values missing/non-numeric)")
-                    continue
-                df[col] = df[col].fillna(fill_value)
-                reason_text = f" ({null_reason})" if null_reason else ""
-                notes.append(f"{col}: imputed {missing_count} NaNs with median ({fill_value:.4f}){reason_text}")
-                continue
-            if null_action == "impute_mode":
-                mode_val = df[col].mode()
-                if len(mode_val) > 0:
-                    df[col] = df[col].fillna(mode_val[0])
-                    reason_text = f" ({null_reason})" if null_reason else ""
-                    notes.append(f"{col}: imputed {missing_count} NaNs with mode ({mode_val[0]}){reason_text}")
-                else:
-                    notes.append(f"{col}: mode imputation skipped (no valid mode)")
-                continue
-            if null_action == "impute_unknown_label":
-                df[col] = df[col].fillna("Unknown")
-                reason_text = f" ({null_reason})" if null_reason else ""
-                notes.append(f"{col}: imputed {missing_count} NaNs with 'Unknown'{reason_text}")
-                continue
-            if null_action == "impute_forward_fill":
-                before_fill = int(df[col].isna().sum())
-                df[col] = df[col].ffill()
-                filled_count = before_fill - int(df[col].isna().sum())
-                reason_text = f" ({null_reason})" if null_reason else ""
-                notes.append(f"{col}: forward-filled {filled_count} NaNs using prior row context{reason_text}")
-                continue
-            if null_action == "drop_column":
-                df = df.drop(columns=[col])
-                _mark_column_dropped(schema_blueprint, col, null_reason or "column dropped because missingness was too high")
-                notes.append(f"{col}: dropped column due to missingness policy ({null_reason or 'drop_column'})")
-                continue
-            if null_action in {"impute_knn", "impute_iterative"}:
-                method_name = "knn" if null_action == "impute_knn" else "iterative"
-                try:
-                    imputed_frame = _get_multivariate_result(method_name)
-                    if col not in imputed_frame.columns:
-                        raise ValueError(f"column not available in {method_name} imputer frame")
-                    before_fill = int(df[col].isna().sum())
-                    df[col] = df[col].fillna(imputed_frame[col])
-                    filled_count = before_fill - int(df[col].isna().sum())
-                    reason_text = f" ({null_reason})" if null_reason else ""
-                    notes.append(f"{col}: imputed {filled_count} NaNs with {method_name} imputation{reason_text}")
-                except Exception as e:
-                    notes.append(f"{col}: {method_name} imputation failed - {e}")
-                continue
-
-            if strategy == "mean":
-                fill_value = df[col].mean()
-                if pd.isna(fill_value):
-                    notes.append(f"{col}: mean imputation skipped (all values missing/non-numeric)")
-                    continue
-                df[col] = df[col].fillna(fill_value)
-                notes.append(f"{col}: imputed {missing_count} NaNs with mean ({fill_value:.4f})")
-            elif strategy == "median":
-                fill_value = df[col].median()
-                if pd.isna(fill_value):
-                    notes.append(f"{col}: median imputation skipped (all values missing/non-numeric)")
-                    continue
-                df[col] = df[col].fillna(fill_value)
-                notes.append(f"{col}: imputed {missing_count} NaNs with median ({fill_value:.4f})")
-            elif strategy == "mode":
-                mode_val = df[col].mode()
-                if len(mode_val) > 0:
-                    df[col] = df[col].fillna(mode_val[0])
-                    notes.append(f"{col}: imputed {missing_count} NaNs with mode ({mode_val[0]})")
-                else:
-                    notes.append(f"{col}: mode imputation skipped (no valid mode)")
-            elif strategy == "unknown_label":
-                df[col] = df[col].fillna("Unknown")
-                notes.append(f"{col}: imputed {missing_count} NaNs with 'Unknown'")
-            elif strategy == "forward_fill":
-                before_fill = int(df[col].isna().sum())
-                df[col] = df[col].ffill()
-                filled_count = before_fill - int(df[col].isna().sum())
-                notes.append(f"{col}: forward-filled {filled_count} NaNs using prior row context")
-            elif strategy == "drop_column":
-                df = df.drop(columns=[col])
-                _mark_column_dropped(schema_blueprint, col, "column dropped during imputation")
-                notes.append(f"{col}: dropped column due to imputation strategy=drop_column")
-            elif strategy in {"knn", "iterative"}:
-                try:
-                    imputed_frame = _get_multivariate_result(strategy)
-                    if col not in imputed_frame.columns:
-                        raise ValueError(f"column not available in {strategy} imputer frame")
-                    before_fill = int(df[col].isna().sum())
-                    df[col] = df[col].fillna(imputed_frame[col])
-                    filled_count = before_fill - int(df[col].isna().sum())
-                    notes.append(f"{col}: imputed {filled_count} NaNs with {strategy} imputation")
-                except Exception as e:
-                    notes.append(f"{col}: {strategy} imputation failed - {e}")
-            elif strategy == "drop":
-                drop_mask = drop_mask | df[col].isna()
-                notes.append(f"{col}: {missing_count} rows flagged for drop (identifier NaN)")
-            elif strategy == "none":
-                notes.append(f"{col}: {missing_count} NaNs left as-is (strategy=none)")
-            else:
-                notes.append(f"{col}: unknown strategy '{strategy}' - skipped")
-        except Exception as e:
-            notes.append(f"{col}: imputation failed - {e}")
-
-    if drop_mask.any():
-        df = df[~drop_mask].reset_index(drop=True)
-        notes.append(f"Dropped {rows_before - len(df)} rows with missing identifier values")
-
-    return df, notes
-
-
-def _adaptive_outlier_clipping(series, meta, config, profile=None, data_quality_context=None):
-    """Clip outliers using distribution-aware bounds instead of a fixed IQR rule."""
-    numeric_col = pd.to_numeric(series, errors="coerce")
-    non_null = numeric_col.dropna()
-
-    if len(non_null) < 4:
-        return numeric_col, 0, {"method": "insufficient_data"}
-
-    profile = profile or {}
-    distribution = profile.get("distribution_analysis", {}) if isinstance(profile.get("distribution_analysis"), dict) else {}
-    risk_assessment = str((data_quality_context or {}).get("risk_assessment", "low"))
-
-    # Percentile-mode bounds must be justified by actual evidence of skew/outliers
-    # (Agent 1's own distribution analysis) or an elevated data-quality risk tier -
-    # NEVER by semantic_tag alone. A blanket "currency/percentage/count columns
-    # always use percentile clipping" rule manufactures a fake ~5% outlier rate on
-    # ANY dataset with such a column, clean or dirty, purely by construction (e.g.
-    # a uniformly-distributed "count" column with zero real outliers per Agent 1's
-    # own IQR check was still being clipped at the 2.5/97.5 percentile bounds).
-    use_percentile = bool(
-        distribution.get("has_significant_outliers")
-        or distribution.get("distribution_type") in {"right_skewed", "left_skewed"}
-        or risk_assessment in {"critical", "high"}
-    )
-
-    if use_percentile:
-        if risk_assessment == "critical":
-            lower_pct, upper_pct = 1.0, 99.0
-        elif risk_assessment == "high":
-            lower_pct, upper_pct = 5.0, 95.0
+        policy = meta.get("null_policy") if isinstance(meta.get("null_policy"), dict) else {}
+        is_label = meta.get("semantic_tag") == "categorical_label" and not pd.api.types.is_numeric_dtype(df[col])
+        if policy.get("action") == "impute_unknown_label" and is_label:
+            df[col] = df[col].fillna("Unknown")
+            notes.append(f"{col}: {missing_count} blank labels set to 'Unknown'")
         else:
-            lower_pct, upper_pct = 2.5, 97.5
-
-        lower = float(np.nanpercentile(non_null, lower_pct))
-        upper = float(np.nanpercentile(non_null, upper_pct))
-        method = f"percentile_{int(lower_pct)}_{int(upper_pct)}"
-    else:
-        q1 = non_null.quantile(0.25)
-        q3 = non_null.quantile(0.75)
-        iqr = q3 - q1
-        if iqr == 0:
-            return numeric_col, 0, {"method": "iqr", "note": "zero IQR - likely constant column"}
-
-        lower = float(q1 - 1.5 * iqr)
-        upper = float(q3 + 1.5 * iqr)
-        method = "iqr"
-
-    if not np.isfinite(lower) or not np.isfinite(upper) or lower >= upper:
-        return numeric_col, 0, {"method": method, "note": "invalid bounds"}
-
-    clipped_mask = (numeric_col < lower) | (numeric_col > upper)
-    clipped_count = int(clipped_mask.sum())
-    clipped_series = numeric_col.clip(lower=lower, upper=upper)
-
-    return clipped_series, clipped_count, {
-        "lower": lower,
-        "upper": upper,
-        "method": method,
-        "risk_assessment": risk_assessment,
-        "distribution_type": distribution.get("distribution_type", "unknown"),
-    }
-
-
-def _clip_outliers(df, schema_blueprint, ledger=None, raw_profile=None, data_quality_context=None):
-    notes = []
-    critical_errors = []
-    df = df.copy()
-
-    for col, meta in schema_blueprint.items():
-        if col not in df.columns:
-            continue
-        if not meta.get("scaling_allowed", False):
-            continue
-        if meta.get("is_identifier", False):
-            continue
-        # Hard override: never clip currency/financial values even if the schema
-        # blueprint mistakenly set scaling_allowed=True (e.g. an LLM tagging error) -
-        # mirrors the same guardrail _scale_columns already applies below.
-        if meta.get("semantic_tag") in ("currency", "financial", "datetime", "identifier"):
-            continue
-        if meta.get("intended_type") not in ("float", "int"):
-            continue
-
-        profile = (raw_profile or {}).get("columns", {}).get(col, {})
-        clipped_series, clipped, bounds = _adaptive_outlier_clipping(
-            df[col],
-            meta,
-            {},
-            profile=profile,
-            data_quality_context=data_quality_context,
-        )
-
-        if bounds.get("method") == "insufficient_data":
-            notes.append(f"{col}: outlier clipping skipped (insufficient data)")
-            continue
-        if bounds.get("note") == "zero IQR - likely constant column":
-            notes.append(f"{col}: outlier clipping skipped (zero IQR)")
-            continue
-        if "lower" not in bounds or "upper" not in bounds:
-            notes.append(f"{col}: outlier clipping skipped ({bounds.get('note', 'invalid bounds')})")
-            continue
-
-        # Persist the pre-clip raw value and a boolean flag before overwriting
-        raw_col = f"{col}_raw"
-        if raw_col not in df.columns:
-            df[raw_col] = df[col].copy()
-        was_clipped_mask = df[col].notna() & (
-            (df[col] < bounds["lower"]) | (df[col] > bounds["upper"])
-        )
-        df[col] = clipped_series
-        df[f"{col}_was_clipped"] = was_clipped_mask
-
-        notes.append(
-            f"{col}: {bounds.get('method', 'adaptive')} clipping (lower={bounds['lower']:.3f}, upper={bounds['upper']:.3f}), {clipped} values clipped; "
-            f"pre-clip values saved in [{raw_col}], flag in [{col}_was_clipped]"
-        )
-
-        if ledger:
-            ledger.record_clip_bounds(col, bounds["lower"], bounds["upper"])
-
-        non_null = df[col].dropna()
-        if not non_null.empty:
-            actual_min = float(non_null.min())
-            actual_max = float(non_null.max())
-            if ledger:
-                ledger.record_clip_post_bounds(col, actual_min, actual_max)
-            if actual_min < bounds["lower"] - 1e-9 or actual_max > bounds["upper"] + 1e-9:
-                critical_errors.append(
-                    f"Agent3: CRITICAL clipping assertion failed for [{col}] "
-                    f"(min={actual_min:.4f}, max={actual_max:.4f}, bounds={bounds['lower']:.4f}..{bounds['upper']:.4f})"
-                )
-
-    return df, notes, critical_errors
-
-
-def _scale_columns(df, schema_blueprint):
-    notes = []
-    scaling_params = {}
-    df = df.copy()
-
-    for col, meta in schema_blueprint.items():
-        if col not in df.columns:
-            continue
-        if not meta.get("scaling_allowed", False):
-            continue
-        if meta.get("is_identifier", False):
-            continue
-        if meta.get("semantic_tag") in ("currency", "financial", "datetime", "identifier"):
-            continue
-        if meta.get("intended_type") not in ("float", "int"):
-            continue
-        if _is_count_field(col, meta):
-            notes.append(f"{col}: scaling skipped (count field)")
-            continue
-
-        raw_col = f"{col}_raw"
-        scaled_col = f"{col}_scaled"
-        if raw_col not in df.columns:
-            df[raw_col] = df[col]
-
-        col_min = df[col].min()
-        col_max = df[col].max()
-        if col_max == col_min:
-            notes.append(f"{col}: scaling skipped (constant column)")
-            continue
-
-        df[scaled_col] = (df[col] - col_min) / (col_max - col_min)
-        # Preserve backward compatibility for downstream code expecting the original name.
-        df[col] = df[scaled_col]
-
-        scaling_params[col] = {
-            "min": float(col_min),
-            "max": float(col_max),
-            "raw_col": raw_col,
-            "scaled_col": scaled_col,
-        }
-        notes.append(
-            f"{col}: Min-Max scaled in [{scaled_col}] with raw backup [{raw_col}] "
-            f"(min={col_min:.4f}, max={col_max:.4f})"
-        )
-
-    return df, scaling_params, notes
+            notes.append(f"{col}: {missing_count} blanks left blank and flagged")
+    return df, notes
 
 
 def _extract_date_features(df, schema_blueprint):
@@ -1252,7 +807,7 @@ def _extract_date_features(df, schema_blueprint):
             continue
 
         try:
-            dt = pd.to_datetime(df[col], format="mixed", errors="coerce")
+            dt = read_dates(df[col])[0]
             df[f"{col}_year"] = dt.dt.year
             df[f"{col}_month"] = dt.dt.month
             df[f"{col}_quarter"] = dt.dt.quarter
@@ -1316,6 +871,20 @@ def _is_numeric_col(df, col):
         return False
     numeric_check = pd.to_numeric(df[col], errors="coerce")
     return numeric_check.notna().sum() / max(len(df), 1) >= 0.8
+
+
+def _discount_basis(revenue, discount, units, price):
+    """"gross" if revenue is before the discount, "net" if after, None if the file does not settle it."""
+    listed = units * price
+    known = revenue.notna() & listed.notna() & discount.notna() & (discount != 0)
+    if not known.any():
+        return None
+    tolerance = np.maximum(0.02, listed.abs() * 0.001)
+    # Some exports write discounts as negative amounts.
+    for basis, expected in (("gross", listed), ("net", listed - discount.abs())):
+        if ((revenue - expected).abs() <= tolerance)[known].mean() >= 0.9:
+            return basis
+    return None
 
 
 def _derive_business_metrics(df, schema_blueprint=None):
@@ -1392,8 +961,8 @@ def _derive_business_metrics(df, schema_blueprint=None):
         derivation_map["derived_revenue_per_unit"] = [rev_col, unit_col]
 
     if order_date_col and ship_date_col:
-        order_dates = pd.to_datetime(df[order_date_col], errors="coerce", format="mixed")
-        ship_dates = pd.to_datetime(df[ship_date_col], errors="coerce", format="mixed")
+        order_dates = read_dates(df[order_date_col])[0]
+        ship_dates = read_dates(df[ship_date_col])[0]
         df["derived_days_to_ship"] = (ship_dates - order_dates).dt.total_seconds() / 86400
         notes.append(f"Derived: days_to_ship from [{order_date_col}] - [{ship_date_col}]")
         derivation_map["derived_days_to_ship"] = [order_date_col, ship_date_col]
@@ -1403,12 +972,23 @@ def _derive_business_metrics(df, schema_blueprint=None):
         notes.append(f"Derived: total_revenue from [{price_col}] * [{unit_col}]")
         derivation_map["derived_total_revenue"] = [price_col, unit_col]
 
-    if rev_col and discount_col:
-        df["derived_revenue_after_discount"] = df[rev_col] - df[discount_col]
-        df["derived_discount_pct"] = (df[discount_col] / df[rev_col].replace(0, np.nan)) * 100
-        notes.append(f"Derived: revenue_after_discount and discount_pct from [{rev_col}] and [{discount_col}]")
-        derivation_map["derived_revenue_after_discount"] = [rev_col, discount_col]
+    basis = (
+        _discount_basis(df[rev_col], df[discount_col], df[unit_col], df[price_col])
+        if rev_col and discount_col and unit_col and price_col else None
+    )
+    if basis:
+        discount = df[discount_col].abs()
+        before_discount = df[rev_col] if basis == "gross" else df[rev_col] + discount
+        df["derived_discount_pct"] = (discount / before_discount.replace(0, np.nan)) * 100
         derivation_map["derived_discount_pct"] = [discount_col, rev_col]
+        notes.append(f"Derived: discount_pct from [{discount_col}] and [{rev_col}], which is {basis} of discount")
+        if basis == "gross":
+            df["derived_revenue_after_discount"] = df[rev_col] - discount
+            derivation_map["derived_revenue_after_discount"] = [rev_col, discount_col]
+        elif "derived_revenue_per_unit" in df:
+            derivation_map["derived_revenue_per_unit"] = [rev_col, unit_col, price_col, discount_col]
+    elif rev_col and discount_col:
+        notes.append(f"Discount left as it is: the file does not show whether [{rev_col}] is before or after [{discount_col}]")
 
     if rev_col and budget_col:
         df["derived_budget_variance"] = df[rev_col] - df[budget_col]
@@ -1625,6 +1205,8 @@ def _reconcile_derived_metrics(df, derivation_map):
         match_col = _find_reconciliation_match(df, derived_col, source_cols, concept_cache)
         if not match_col:
             continue
+        if derived_col == "derived_revenue_per_unit" and len(source_cols) > 2:
+            continue  # after a discount, the price paid is meant to differ from the listed price
 
         derived_vals = pd.to_numeric(df[derived_col], errors="coerce")
         match_vals = pd.to_numeric(df[match_col], errors="coerce")
@@ -1682,7 +1264,13 @@ def _validate_count_ranges(df, schema_blueprint, ledger=None):
         valid = numeric.notna()
         negative_mask = valid & (numeric < 0)
         non_int_mask = valid & (np.floor(numeric) != numeric)
-        violation_mask = negative_mask | non_int_mask
+        if name_tokens(col) & {"qty", "quantity", "quantities", "units"}:
+            # Shops record returns as negative quantities and sell by weight (1.5 kg).
+            violation_mask = pd.Series(False, index=df.index)
+            if negative_mask.any():
+                notes.append(f"{col}: {int(negative_mask.sum())} negative quantities treated as returns")
+        else:
+            violation_mask = negative_mask | non_int_mask
         flag_col = f"{col}_range_failed"
         df[flag_col] = violation_mask.astype(int)
 
@@ -1776,6 +1364,9 @@ def _compute_enhanced_quality_score(df_raw, df_clean, validation_summary, config
     imputation_burden_pct = max(0.0, raw_missing_pct - remaining_null_pct)
     duplicate_rate_pct = round((df_raw.duplicated().sum() / max(len(df_raw), 1)) * 100, 2)
 
+    # Repeated rows that were kept may be real sales, so only removed ones count against the file.
+    removed_duplicate_pct = min(duplicate_rate_pct, (1 - len(df_clean) / max(len(df_raw), 1)) * 100)
+
     total_checks = max(validation_summary.get("checks", 0), 1)
     validation_fail_pct = round((validation_summary.get("failed_rows", 0) / total_checks) * 100, 2)
 
@@ -1783,7 +1374,7 @@ def _compute_enhanced_quality_score(df_raw, df_clean, validation_summary, config
     component_scores = {
         "completeness": round(max(0.0, 100.0 - missing_penalty_pct), 2),
         "consistency": round(max(0.0, 100.0 - validation_fail_pct), 2),
-        "deduplication": round(max(0.0, 100.0 - duplicate_rate_pct), 2),
+        "deduplication": round(max(0.0, 100.0 - removed_duplicate_pct), 2),
         "structure": round((len(df_clean) / max(len(df_raw), 1)) * 100, 2),
     }
 
@@ -1835,10 +1426,10 @@ def _compute_quality_score(df_raw, df_clean, validation_summary, config):
     return _compute_enhanced_quality_score(df_raw, df_clean, validation_summary, config)
 
 
-def _export_cleaned_dataset(df, output_path="outputs/cleaned_data.csv"):
-    """Persist cleaned DataFrame to CSV and return (path, error)."""
+def _export_cleaned_dataset(df, run_id=None):
+    """Save the user's own columns, cleaned, to a folder for this run. Returns (path, error)."""
     try:
-        output = Path(output_path)
+        output = Path(CLEANED_DIR) / str(run_id or uuid.uuid4().hex[:12]) / "cleaned_data.csv"
         output.parent.mkdir(parents=True, exist_ok=True)
         df.to_csv(output, index=False)
         return str(output), None
@@ -1880,7 +1471,7 @@ def agent3_preprocessor(state: GraphState) -> GraphState:
     if isinstance(schema_blueprint.get("__metadata__"), dict):
         data_quality_context = schema_blueprint["__metadata__"].get("data_quality_assessment", {}) or {}
 
-    df_raw = df.copy()
+    df_raw, df = df, df.copy()
     preprocessing_log = []
     validation_summary = {"checks": 0, "failed_rows": 0}
     ledger = ColumnLedger()
@@ -1892,37 +1483,32 @@ def agent3_preprocessor(state: GraphState) -> GraphState:
     )
 
     input_rows = int(df.shape[0])
-    expected_duplicates = int(state.get("raw_profile", {}).get("duplicate_rows", 0))
 
-    # Step 0: deduplicate on the same raw dataframe shape/profile as Agent 1.
-    try:
-        df, actual_duplicates, duplicate_samples = dedup_exact_rows(df, expected_duplicates)
-    except Exception as e:
-        return _early_exit_with_error(
-            state,
-            errors,
-            preprocessing_log,
-            f"Agent3: dedup consistency check failed - {e}",
+    # Step 0: remove repeated rows, but only where a sale number proves the repeat.
+    source_rows = np.arange(input_rows)
+    repeated = df.duplicated().to_numpy()
+    duplicate_samples = _duplicate_key_samples(df)
+    df, actual_duplicates, possible_duplicates, sale_number_col = remove_proven_duplicates(df)
+    if actual_duplicates:
+        source_rows = source_rows[~repeated]
+        preprocessing_log.append(
+            f"Duplicate removal: {actual_duplicates} repeated row(s) removed because [{sale_number_col}] "
+            f"identifies each sale, rows_after={len(df)}"
         )
-
-    preprocessing_log.append(
-        f"Duplicate removal (exact-row): expected={expected_duplicates}, actual={actual_duplicates}, "
-        f"rows_after={len(df)}"
-    )
+    elif possible_duplicates:
+        preprocessing_log.append(
+            f"Duplicate review: {possible_duplicates} identical row(s) kept - they may be separate sales"
+        )
     preprocessing_log.append(
         f"Rule definitions: version={rule_manifest()['version']} hash={rule_manifest()['hash']}"
     )
     if duplicate_samples:
-        preprocessing_log.append(f"Duplicate key samples: {duplicate_samples}")
-
-    try:
-        _assert_row_survival_or_abort(input_rows, len(df), "dedup_exact_rows")
-    except Exception as e:
-        return _early_exit_with_error(state, errors, preprocessing_log, f"Agent3: {e}")
+        preprocessing_log.append(f"Duplicate row samples: {duplicate_samples}")
 
     row_accounting = {
         "input_rows": input_rows,
         "exact_duplicates_removed": actual_duplicates,
+        "possible_duplicates_kept": possible_duplicates,
         "rows_after_dedup": int(len(df)),
         "rows_dropped_by_canonical_dedup": 0,
         "rows_dropped_by_imputation": 0,
@@ -1930,13 +1516,11 @@ def agent3_preprocessor(state: GraphState) -> GraphState:
 
     # Step 1: currency cleanup + strict assertions.
     before_step = df.copy()
-    df, notes, critical_errors = _clean_currency_values(df, schema_blueprint, preprocessing_config, ledger)
+    df, notes = _clean_currency_values(df, schema_blueprint, preprocessing_config, ledger)
     preprocessing_log.extend(notes)
     preprocessing_log.extend(_log_null_diff(before_step, df, "Step 1"))
     if verbose:
         print(f"[Agent 3] Step 1 - Currency cleaning done ({len(notes)} columns)")
-    if critical_errors:
-        return _early_exit_with_error(state, errors, preprocessing_log, "; ".join(critical_errors))
 
     before_step = df.copy()
     df, notes = _coerce_types(df, schema_blueprint)
@@ -1960,22 +1544,17 @@ def agent3_preprocessor(state: GraphState) -> GraphState:
         print(f"[Agent 3] Step 3a - Fuzzy category canonicalization done ({len(category_normalization)} columns affected)")
 
     before_step = df.copy()
-    try:
-        df, canonical_duplicates, duplicate_samples = _dedup_after_canonicalization(df)
-    except Exception as e:
-        return _early_exit_with_error(state, errors, preprocessing_log, f"Agent3: post-canonicalization dedup failed - {e}")
-
-    row_accounting["rows_dropped_by_canonical_dedup"] = int(canonical_duplicates)
+    repeated = df.duplicated().to_numpy()
+    df, canonical_duplicates, possible_duplicates, _ = remove_proven_duplicates(df)
+    if canonical_duplicates:
+        source_rows = source_rows[~repeated]
+    row_accounting["removed_source_rows"] = sorted(set(range(input_rows)) - set(source_rows.tolist()))
+    row_accounting["rows_dropped_by_canonical_dedup"] = canonical_duplicates
+    row_accounting["possible_duplicates_kept"] = possible_duplicates
     preprocessing_log.append(
         f"Duplicate removal (post-canonicalization): removed={canonical_duplicates}, rows_after={len(df)}"
     )
-    if duplicate_samples:
-        preprocessing_log.append(f"Canonical duplicate samples: {duplicate_samples}")
     preprocessing_log.extend(_log_null_diff(before_step, df, "Step 3b"))
-    try:
-        _assert_row_survival_or_abort(input_rows, len(df), "canonical_dedup")
-    except Exception as e:
-        return _early_exit_with_error(state, errors, preprocessing_log, f"Agent3: {e}")
     if verbose:
         print(f"[Agent 3] Step 3b - Canonical dedup done ({canonical_duplicates} rows removed)")
 
@@ -2027,12 +1606,6 @@ def agent3_preprocessor(state: GraphState) -> GraphState:
     df, notes = _impute(df, schema_blueprint)
     preprocessing_log.extend(notes)
     preprocessing_log.extend(_log_null_diff(before_step, df, "Step 4"))
-    dropped_in_impute = int(len(before_step) - len(df))
-    row_accounting["rows_dropped_by_imputation"] = dropped_in_impute
-    try:
-        _assert_row_survival_or_abort(input_rows, len(df), "imputation_drop")
-    except Exception as e:
-        return _early_exit_with_error(state, errors, preprocessing_log, f"Agent3: {e}")
     if verbose:
         print(f"[Agent 3] Step 4 - Imputation done ({len(notes)} actions)")
 
@@ -2042,28 +1615,6 @@ def agent3_preprocessor(state: GraphState) -> GraphState:
     preprocessing_log.extend(_log_null_diff(before_step, df, "Step 5"))
     if verbose:
         print(f"[Agent 3] Step 5 - Encoding done ({len(notes)} columns)")
-
-    before_step = df.copy()
-    df, notes, critical_errors = _clip_outliers(
-        df,
-        schema_blueprint,
-        ledger,
-        raw_profile=state.get("raw_profile", {}),
-        data_quality_context=data_quality_context,
-    )
-    preprocessing_log.extend(notes)
-    preprocessing_log.extend(_log_null_diff(before_step, df, "Step 6"))
-    if verbose:
-        print(f"[Agent 3] Step 6 - Outlier clipping done ({len(notes)} columns)")
-    if critical_errors:
-        return _early_exit_with_error(state, errors, preprocessing_log, "; ".join(critical_errors))
-
-    before_step = df.copy()
-    df, scaling_params, notes = _scale_columns(df, schema_blueprint)
-    preprocessing_log.extend(notes)
-    preprocessing_log.extend(_log_null_diff(before_step, df, "Step 7"))
-    if verbose:
-        print(f"[Agent 3] Step 7 - Scaling done ({len(scaling_params)} columns)")
 
     before_step = df.copy()
     df, notes = _extract_date_features(df, schema_blueprint)
@@ -2117,15 +1668,10 @@ def agent3_preprocessor(state: GraphState) -> GraphState:
     )
     print(
         f"[Agent 3] Cleaning summary: deduped={actual_duplicates}, "
-        f"scaled={len(scaling_params)}, added_cols={df.shape[1] - df_raw.shape[1]}, "
+        f"added_cols={df.shape[1] - df_raw.shape[1]}, "
         f"removed_rows={data_quality['rows_removed']}"
     )
-    print(
-        "[Agent 3] Note: the cleaned dataset is normalized and exported to outputs/cleaned_data.csv; "
-        "if the row count stays the same, that means there were no exact duplicates or rows to drop."
-    )
-
-    cleaned_csv_path, export_error = _export_cleaned_dataset(df)
+    cleaned_csv_path, export_error = _export_cleaned_dataset(df[df_raw.columns], state.get("run_id"))
     if export_error:
         errors.append(f"Agent3: {export_error}")
         preprocessing_log.append(f"CSV export failed: {export_error}")
@@ -2141,16 +1687,12 @@ def agent3_preprocessor(state: GraphState) -> GraphState:
 
         entry = ledger.columns.get(col, {})
         if "action" not in entry:
-            if col in ledger.clip_bounds:
-                action = "outlier_clip"
-            elif col in scaling_params:
-                action = "scale"
-            elif schema_blueprint.get(col, {}).get("semantic_tag") == "datetime":
+            if schema_blueprint.get(col, {}).get("semantic_tag") == "datetime":
                 action = "date_parse"
             elif schema_blueprint.get(col, {}).get("intended_type") in ("string", "category"):
                 action = "text_standardize"
             else:
-                action = "coerce/impute"
+                action = "coerce"
 
             notes = entry.get("notes", "")
             ledger.record_column_action(col, action, before_null_pct, after_null_pct, notes)
@@ -2185,7 +1727,7 @@ def agent3_preprocessor(state: GraphState) -> GraphState:
         **state_with_reliability,
         "cleaned_df": df,
         "cleaned_csv_path": cleaned_csv_path,
-        "scaling_params": scaling_params,
+        "scaling_params": {},
         "preprocessing_log": preprocessing_log,
         "preprocessing_config": preprocessing_config,
         "preprocessing_profile": selected_profile,
@@ -2195,8 +1737,6 @@ def agent3_preprocessor(state: GraphState) -> GraphState:
         "category_normalization": category_normalization,
         "column_ledger": {
             "columns": ledger.columns,
-            "clip_bounds": ledger.clip_bounds,
-            "clip_post_bounds": ledger.clip_post_bounds,
             "validation_failures": ledger.validation_failures,
             "row_accounting": row_accounting,
         },

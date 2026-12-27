@@ -225,21 +225,15 @@ export default function ResultsView({ result }) {
             Run configuration used for this job
           </span>
         </summary>
-        <dl className="grid grid-cols-2 gap-4 border-t border-line px-5 py-4 text-sm sm:grid-cols-4">
+        <dl className="grid grid-cols-2 gap-4 border-t border-line px-5 py-4 text-sm sm:grid-cols-3">
           <div>
             <dt className="text-xs text-ink-faint">Profile</dt>
             <dd className="mt-0.5 capitalize text-ink">{result.summary?.preprocessing_profile || "balanced"}</dd>
           </div>
           <div>
-            <dt className="text-xs text-ink-faint">Currency cap</dt>
+            <dt className="text-xs text-ink-faint">Large amount review</dt>
             <dd className="tnum mt-0.5 text-ink">
               {result.summary?.analysis_config?.preprocessing_config?.currency_max_abs_value?.toLocaleString() ?? "—"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-ink-faint">Imputer neighbors</dt>
-            <dd className="tnum mt-0.5 text-ink">
-              {result.summary?.analysis_config?.preprocessing_config?.knn_imputer_neighbors ?? "—"}
             </dd>
           </div>
           <div>

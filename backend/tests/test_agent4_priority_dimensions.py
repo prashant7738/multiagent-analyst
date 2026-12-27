@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from agents import agent_4
+from agents.analysis import columns, rankings
 
 
 def _make_sales_df(n=120, seed=0):
@@ -43,23 +43,23 @@ SCHEMA = {
 class TestPriorityRankingDimensions(unittest.TestCase):
     def test_priority_dimensions_always_get_a_ranking_slot(self):
         df = _make_sales_df()
-        result, _ = agent_4._top_bottom_rankings(df, SCHEMA)
+        result, _ = rankings._top_bottom_rankings(df, SCHEMA)
 
         for expected_col in ("Region", "Product_Category", "Customer_Segment", "Sales_Representative"):
             self.assertIn(expected_col, result, f"{expected_col} missing from top/bottom rankings")
 
     def test_priority_dimensions_always_get_a_profit_breakdown_slot(self):
         df = _make_sales_df()
-        result, _ = agent_4._profit_breakdown_by_dimension(df, SCHEMA)
+        result, _ = rankings._profit_breakdown_by_dimension(df, SCHEMA)
 
         for expected_col in ("Region", "Product_Category", "Customer_Segment", "Sales_Representative"):
             self.assertIn(expected_col, result, f"{expected_col} missing from profit breakdown")
 
     def test_selection_still_caps_total_dimensions(self):
         df = _make_sales_df()
-        cat_cols = agent_4._categorical_cols(df, SCHEMA)
-        selected = agent_4._select_ranking_dimensions(df, cat_cols, "Net_Sales")
-        self.assertLessEqual(len(selected), agent_4.MAX_RANKING_DIMENSIONS)
+        cat_cols = columns._categorical_cols(df, SCHEMA)
+        selected = rankings._select_ranking_dimensions(df, cat_cols, "Net_Sales")
+        self.assertLessEqual(len(selected), rankings.MAX_RANKING_DIMENSIONS)
 
     def test_find_profit_col_excludes_margin_columns(self):
         df = pd.DataFrame({
@@ -70,7 +70,7 @@ class TestPriorityRankingDimensions(unittest.TestCase):
             "Profit_Margin": {"semantic_tag": "percentage", "intended_type": "float"},
             "Profit": {"semantic_tag": "currency", "intended_type": "float"},
         }
-        self.assertEqual(agent_4._find_profit_col(df, schema), "Profit")
+        self.assertEqual(rankings._find_profit_col(df, schema), "Profit")
 
     def test_categorical_cols_includes_geographic_tagged_columns(self):
         # Root cause of docs/known_issues.md #3 for "Region": pandas 3.x reports
@@ -81,7 +81,7 @@ class TestPriorityRankingDimensions(unittest.TestCase):
         # candidate in the first place, regardless of the top-3 selection cap.
         df = pd.DataFrame({"Region": pd.array(["North", "South", "East"], dtype="str")})
         schema = {"Region": {"semantic_tag": "geographic", "intended_type": "string"}}
-        self.assertIn("Region", agent_4._categorical_cols(df, schema))
+        self.assertIn("Region", columns._categorical_cols(df, schema))
 
 
 if __name__ == "__main__":

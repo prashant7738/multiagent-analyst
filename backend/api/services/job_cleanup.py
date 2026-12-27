@@ -13,13 +13,18 @@ def delete_artifacts(job: Any, settings: Any) -> None:
     """Best-effort removal of every on-disk artifact belonging to a job.
 
     Covers the uploaded CSV (``uploads/{job_id}.csv``), per-job chart/report
-    folders (``outputs/charts/<job_id>/``, ``outputs/reports/<job_id>/``) and
+    folders (``outputs/charts/<job_id>/``, ``outputs/reports/<job_id>/``,
+    ``outputs/cleaned/<job_id>/``) and
     the flat chat charts named ``chat_<job_id[:8]>_*.png``.
     """
     upload = settings.uploads_dir / f"{job.job_id}.csv"
     upload.unlink(missing_ok=True)
 
-    for directory in (settings.charts_dir / job.job_id, settings.reports_dir / job.job_id):
+    for directory in (
+        settings.charts_dir / job.job_id,
+        settings.reports_dir / job.job_id,
+        settings.outputs_dir / "cleaned" / job.job_id,
+    ):
         shutil.rmtree(directory, ignore_errors=True)
 
     prefix = f"chat_{job.job_id[:8]}_"

@@ -1,8 +1,10 @@
 # AnalyzeAI
 
-### Turn an opaque spreadsheet into a decision-ready story.
+### Clear daily sales reports for small shops.
 
-AnalyzeAI is a production-minded, multi-agent data analyst that takes messy business data and turns it into an explainable analysis: cleaned data, quality scores, statistical findings, signal-driven charts, recommendations, and a polished HTML/PDF report.
+Upload a sales export from a till, an online shop or a spreadsheet. AnalyzeAI shows total sales, refunds, average sale, best day, strongest weekday, best sellers and payment types, then adds the total up again from the original file. If the two totals disagree, no report is made and the reason is shown.
+
+It needs a date column and an amount column (or quantity and price). Other tables still get the general statistics, without the sales section. Only sales has its own module today; banking and loan files do not.
 
 This is more than an LLM wrapper. The system combines deterministic data engineering and statistics with carefully bounded LLM assistance, so the output remains auditable when a model is unavailable, uncertain, or wrong.
 
@@ -11,7 +13,7 @@ This is more than an LLM wrapper. The system combines deterministic data enginee
 - **End-to-end ownership:** upload a dataset, watch the analysis progress in real time, explore the results, ask questions, and download a report from one product.
 - **Multi-agent architecture with a clear contract:** six specialized stages communicate through a shared `GraphState`, making responsibilities visible, testable, and replaceable.
 - **Grounded AI instead of unbounded generation:** deterministic facts are extracted from computed statistics first; LLM prose is validated before it reaches the report.
-- **Dataset-aware visualization:** chart selection is driven by statistical signal such as correlation, regression strength, concentration, skew, outliers, and category effects, rather than hardcoded column names.
+- **Dataset-aware visualization:** chart selection is driven by statistical signal such as correlation, regression strength, concentration, skew, outliers, and category effects. Column names are also used, to recognise amounts, dates and items.
 - **Failure-aware engineering:** LLM fallbacks, validation gates, accumulated errors, cooperative cancellation, upload limits, and isolated run artifacts keep partial failures understandable.
 - **Real product surface:** authentication, job history, per-user model keys, live Server-Sent Events (SSE), report downloads, responsive React UI, and dataset chat turn the pipeline into a usable application.
 - **Evidence of quality:** a focused backend test suite covers parsing, normalization, statistical edge cases, chart safety, report grounding, API behavior, and regression paths.
@@ -19,7 +21,7 @@ This is more than an LLM wrapper. The system combines deterministic data enginee
 ## Product Flow
 
 ```text
-Upload CSV / Excel / JSON / JSONL / Parquet
+             Upload a CSV
                     |
                     v
        Profile -> Understand -> Prepare
@@ -37,7 +39,7 @@ Upload CSV / Excel / JSON / JSONL / Parquet
 | --- | --- | --- |
 | **Agent 1: Structural Profiler** | Profiles shape, types, missingness, duplicates, and representative values. | Establishes a trustworthy baseline before transformations begin. |
 | **Agent 2: Semantic Tagger** | Combines local type sniffing with LLM-assisted semantic labels such as currency, identifier, date, and category. | Gives downstream processing business context without sending entire datasets to the model. |
-| **Agent 3: Preprocessor** | Coerces types, normalizes text/nulls/currencies, imputes missing values, removes duplicates, clips outliers, scales values, extracts date features, and derives business metrics. | Produces reproducible transformations with an audit trail and quality score. |
+| **Agent 3: Preprocessor** | Coerces types, normalizes text/nulls/currencies, flags missing values without filling them, removes only proven duplicates, extracts date features, and derives business metrics. | Produces reproducible transformations with an audit trail and quality score. |
 | **Agent 4: Statistical Analyst** | Computes descriptive statistics, correlations, anomalies, regression, growth, seasonality, and cross-dimensional findings. | Converts cleaned data into measurable evidence. |
 | **Agent 5: Output Validator** | Checks categories, trends, metrics, leakage risks, and report inputs for consistency. | Adds a quality gate between computation and communication. |
 | **Agent 6: Insight Report Generator** | Builds grounded findings, recommendations, charts, and plain-language HTML/PDF reports. | Makes analysis useful to both technical and non-technical readers. |
@@ -56,7 +58,7 @@ Upload CSV / Excel / JSON / JSONL / Parquet
 
 - Handles messy currencies including `$`, `€`, `£`, `₹`, `¥`, and `₩`.
 - Normalizes common null-string variants and inconsistent categorical values.
-- Tracks scaling parameters for downstream interpretation and inverse transformation.
+- Never fills in, caps, or rescales an amount, and never drops a row because a cell is blank.
 - Records every preprocessing action in an audit log.
 - Produces completeness, duplicate, validation, confidence, and decision-readiness signals.
 
@@ -122,6 +124,7 @@ Upload CSV / Excel / JSON / JSONL / Parquet
 ```text
 backend/
 ├── agents/                 # Six analysis and reporting stages
+│   └── analysis/           # General statistics, plus one module per kind of business (sales)
 ├── api/
 │   ├── routes/             # Auth, analysis, jobs, reports, chat, settings, health
 │   ├── services/           # Job management, pipeline execution, SSE, persistence

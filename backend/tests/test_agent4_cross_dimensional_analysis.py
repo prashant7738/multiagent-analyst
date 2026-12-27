@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from agents import agent_4
+from agents.analysis import orders
 
 
 SCHEMA = {
@@ -43,7 +43,7 @@ def _make_df(n=200, seed=1):
 class TestDiscountVsReturnRate(unittest.TestCase):
     def test_returns_quartile_buckets_with_higher_discount_higher_return_rate(self):
         df = _make_df()
-        result, candidates = agent_4._discount_vs_return_rate(df, SCHEMA)
+        result, candidates = orders._discount_vs_return_rate(df, SCHEMA)
 
         self.assertIn("buckets", result)
         self.assertGreaterEqual(len(result["buckets"]), 2)
@@ -55,7 +55,7 @@ class TestDiscountVsReturnRate(unittest.TestCase):
 
     def test_empty_when_no_returned_column(self):
         df = _make_df().drop(columns=["Returned"])
-        result, candidates = agent_4._discount_vs_return_rate(df, SCHEMA)
+        result, candidates = orders._discount_vs_return_rate(df, SCHEMA)
         self.assertEqual(result, {})
         self.assertEqual(candidates, [])
 
@@ -63,7 +63,7 @@ class TestDiscountVsReturnRate(unittest.TestCase):
 class TestMarginByCategoryOverTime(unittest.TestCase):
     def test_returns_per_category_monthly_series(self):
         df = _make_df()
-        result, candidates = agent_4._margin_by_category_over_time(df, SCHEMA)
+        result, candidates = orders._margin_by_category_over_time(df, SCHEMA)
 
         for cat in ("Apparel", "Electronics", "Furniture"):
             self.assertIn(cat, result)
@@ -72,7 +72,7 @@ class TestMarginByCategoryOverTime(unittest.TestCase):
 
     def test_empty_without_month_column(self):
         df = _make_df().drop(columns=["Order_Date_month"])
-        result, candidates = agent_4._margin_by_category_over_time(df, SCHEMA)
+        result, candidates = orders._margin_by_category_over_time(df, SCHEMA)
         self.assertEqual(result, {})
         self.assertEqual(candidates, [])
 
@@ -80,7 +80,7 @@ class TestMarginByCategoryOverTime(unittest.TestCase):
 class TestDiscountAndMarginByRep(unittest.TestCase):
     def test_returns_one_row_per_rep(self):
         df = _make_df()
-        result, candidates = agent_4._discount_and_margin_by_rep(df, SCHEMA)
+        result, candidates = orders._discount_and_margin_by_rep(df, SCHEMA)
 
         self.assertEqual(result["rep_column"], "Sales_Representative")
         reps_seen = {r["Sales_Representative"] for r in result["records"]}
@@ -91,7 +91,7 @@ class TestDiscountAndMarginByRep(unittest.TestCase):
 class TestAvgOrderValueBySegment(unittest.TestCase):
     def test_returns_avg_order_value_per_segment(self):
         df = _make_df()
-        result, candidates = agent_4._avg_order_value_by_segment(df, SCHEMA)
+        result, candidates = orders._avg_order_value_by_segment(df, SCHEMA)
 
         self.assertEqual(result["segment_column"], "Customer_Segment")
         segments_seen = {r["Customer_Segment"] for r in result["records"]}
@@ -106,7 +106,7 @@ class TestShippingCostByRegion(unittest.TestCase):
         schema = dict(SCHEMA)
         schema["Customer_Region"] = {"semantic_tag": "geographic", "intended_type": "string"}
 
-        result, candidates = agent_4._shipping_cost_by_region(df, schema)
+        result, candidates = orders._shipping_cost_by_region(df, schema)
 
         self.assertEqual(result["region_column"], "Region")
         regions_seen = {r["Region"] for r in result["records"]}

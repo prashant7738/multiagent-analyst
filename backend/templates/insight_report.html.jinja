@@ -394,6 +394,7 @@
     <a class="brand" href="#overview">Analyze<span>AI</span><span class="brand-tag">Insight Report</span></a>
     <nav class="topnav" aria-label="Sections">
       <a href="#overview" data-target="overview">Overview</a>
+      {% if facts.sales %}<a href="#your-sales" data-target="your-sales">Your Sales</a>{% endif %}
       <a href="#takeaways" data-target="takeaways">Key Takeaways</a>
       {% if story and story.get('what_happened') %}<a href="#the-story" data-target="the-story">The Story</a>{% endif %}
       <a href="#findings" data-target="findings">Findings</a>
@@ -416,6 +417,7 @@
 <aside class="sidenav needs-js" aria-label="On this page">
   <div class="sidenav-title">Contents</div>
   <a href="#overview" data-target="overview">Overview</a>
+  {% if facts.sales %}<a href="#your-sales" data-target="your-sales">Your Sales</a>{% endif %}
   <a href="#takeaways" data-target="takeaways">Key Takeaways</a>
   {% if story and story.get('what_happened') %}<a href="#the-story" data-target="the-story">The Story</a>{% endif %}
   <a href="#findings" data-target="findings">Key Findings</a>
@@ -441,6 +443,9 @@
       {% if cover_quality >= 80 %}<span class="badge good">Quality {{ cover_quality_int }}/100</span>
       {% elif cover_quality >= 50 %}<span class="badge warn">Quality {{ cover_quality_int }}/100</span>
       {% else %}<span class="badge bad">Quality {{ cover_quality_int }}/100</span>{% endif %}
+    {% endif %}
+    {% if facts.source_totals %}
+      <span class="badge {{ {'match': 'good', 'mismatch': 'bad', 'nothing_to_check': 'neutral'}.get(facts.source_totals.status, 'warn') }}">{{ facts.source_totals.label }}</span>
     {% endif %}
     {% if facts.validation.passed %}
       <span class="badge good">Validation passed</span>
@@ -474,6 +479,9 @@
   <h2 style="border-bottom:none;">Contents</h2>
   <ol>
     <li><a href="#overview"><span class="toc-num">{{ 1 }}.</span> Overview</a></li>
+    {% if facts.sales %}
+    <li><a href="#your-sales"><span class="toc-num">&sect;</span> Your Sales</a></li>
+    {% endif %}
     {% if narrative.plain_language_insights or narrative.bottom_line %}
     <li><a href="#takeaways"><span class="toc-num">{{ 2 }}.</span> Key Takeaways</a></li>
     {% endif %}
@@ -558,6 +566,33 @@
   </div>
   {% endif %}
 
+  {% if facts.source_totals and (facts.source_totals.columns or facts.source_totals.left_out_rows or facts.source_totals.date_notes) %}
+  <h2>{{ facts.source_totals.label }}</h2>
+  <p>We read your file a second time, added it up separately, and compared it with the numbers in this report.</p>
+  {% if facts.source_totals.columns %}
+  <table>
+    <tr><th>Column</th><th>Total in your file</th><th>Total in this report</th><th>Notes</th></tr>
+    {% for row in facts.source_totals.columns %}
+    <tr>
+      <td>{{ row.column }}</td><td>{{ '{:,.2f}'.format(row.source_total) }}</td>
+      <td>{{ '{:,.2f}'.format(row.final_total) }}</td><td>{{ row.note }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% endif %}
+  {% for note in facts.source_totals.date_notes %}
+  <p><strong>Please check:</strong> {{ note }}</p>
+  {% endfor %}
+  {% if facts.source_totals.left_out_rows %}
+  <p>{{ facts.source_totals.left_out_count }} line{{ '' if facts.source_totals.left_out_count == 1 else 's' }} in the file {{ 'was' if facts.source_totals.left_out_count == 1 else 'were' }} not counted as records:</p>
+  <ul>
+    {% for row in facts.source_totals.left_out_rows %}
+    <li>Line {{ row.line }} ({{ row.reason }}): {{ row.text }}</li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% endif %}
+
   {% if dataset_intro %}
   <div class="intro-box" data-reveal>
     <h3>What&rsquo;s in your data</h3>
@@ -579,6 +614,32 @@
   </p>
   {% endif %}
 </section>
+
+{% if facts.sales %}
+{% set sales = facts.sales %}
+<section id="your-sales" data-reveal>
+  <div class="section-head"><h2>Your Sales</h2></div>
+  <ul>
+    {% for line in sales_lines %}<li>{{ line }}</li>
+    {% endfor %}
+  </ul>
+  <p class="empty-note">Sales are taken from <strong>{{ sales.amount_from }}</strong> and dates from
+    <strong>{{ sales.date_column }}</strong>. If your sales are in another column, these figures are not right.
+    {% if not sales.counted_by_receipt %}No receipt number was found, so each line counts as one sale.{% endif %}</p>
+  {% for note in sales.notes %}
+  <p><strong>Please note:</strong> {{ note }}</p>
+  {% endfor %}
+  {% for title, rows in (('Best sellers', sales['items']), ('Payment types', sales.payments)) if rows %}
+  <h3>{{ title }}</h3>
+  <table>
+    <tr><th>Name</th><th>Sales</th><th>Share</th></tr>
+    {% for row in rows %}
+    <tr><td>{{ row.name }}</td><td>{{ '{:,.2f}'.format(row.total) }}</td><td>{% if row.share_pct is not none %}{{ row.share_pct }}%{% else %}&ndash;{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% endfor %}
+</section>
+{% endif %}
 
 {% if narrative.plain_language_insights or narrative.bottom_line %}
 <div class="plain-language-box" id="takeaways" data-reveal>
@@ -766,7 +827,7 @@
   <summary>Correlations between columns</summary>
 {{ filter_box() }}
 <h2>Top Correlations</h2>
-<p class="empty-note">Computed on the cleaned dataset (after outlier clipping, imputation, and scaling) — values may differ from a Pearson correlation run directly on the raw file.</p>
+<p class="empty-note">Computed on your own values after formatting was cleaned up. No amounts were filled in, capped, or rescaled.</p>
 <table>
   <tr><th>Column 1</th><th>Column 2</th><th>Pearson r</th><th>Strength</th><th>Direction</th></tr>
   {% for pair in facts.top_correlations %}

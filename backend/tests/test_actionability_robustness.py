@@ -2,7 +2,8 @@ import unittest
 
 import pandas as pd
 
-from agents import agent_4, agent_6
+from agents import agent_6
+from agents.analysis import quality
 
 
 class TestActionability(unittest.TestCase):
@@ -12,7 +13,7 @@ class TestActionability(unittest.TestCase):
             "cost": [50] * 20 + [500_000],
         })
 
-        anomalies, summary = agent_4._detect_anomalies(df, {
+        anomalies, summary = quality._detect_anomalies(df, {
             "revenue": {"semantic_tag": "currency"},
             "cost": {"semantic_tag": "currency"},
         })
@@ -54,7 +55,7 @@ class TestKnownBadDatasets(unittest.TestCase):
         # The column is deliberately expressed as 25 rather than 0.25. The
         # percentage rule must remain visible and versioned for eval output.
         df = pd.DataFrame({"conversion_rate": [0.10, 0.20, 25.0]})
-        result = agent_4._detect_data_quality_issues(df, {
+        result = quality._detect_data_quality_issues(df, {
             "conversion_rate": {"semantic_tag": "percentage", "unit_scale": "ratio"},
         })
 

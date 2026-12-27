@@ -5,7 +5,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 
-from agents import agent_4
+from agents.analysis import charts
 from agents.chart_render_static import render_spec_png
 from agents.report_style import safe_filename_component
 
@@ -35,14 +35,14 @@ class TestChartFilenameSafety(unittest.TestCase):
 
     def test_save_keeps_chart_inside_output_directory_and_disambiguates_labels(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            original_dir = agent_4.CHARTS_DIR
-            agent_4.CHARTS_DIR = tmpdir
+            original_dir = charts.CHARTS_DIR
+            charts.CHARTS_DIR = tmpdir
             try:
                 paths = []
                 for name in ("Type (Credit/Debit) in Account", "Type Credit/Debit in Account"):
                     fig = plt.figure()
                     try:
-                        paths.append(agent_4._save(fig, f"dist_{name}"))
+                        paths.append(charts._save(fig, f"dist_{name}"))
                     finally:
                         plt.close(fig)
 
@@ -54,7 +54,7 @@ class TestChartFilenameSafety(unittest.TestCase):
                     self.assertTrue(resolved.is_file())
                     self.assertGreater(resolved.stat().st_size, 0)
             finally:
-                agent_4.CHARTS_DIR = original_dir
+                charts.CHARTS_DIR = original_dir
 
     def test_static_renderer_sanitizes_chart_spec_id(self):
         with tempfile.TemporaryDirectory() as tmpdir:

@@ -46,8 +46,7 @@ This file exists because "where did that number come from?" is one of the most c
 | Confidence level bands | `≥80 high`, `≥60 medium`, `<60 low` | Coarse, human-readable bucketing of the 0–100 score. |
 | Column-suitability missingness caps | identifier ≤5%, categorical/geo/text ≤30%, datetime ≤25%, currency/pct/count ≤35%, unknown ≤20% | `_assess_column_suitability` — different semantic roles tolerate different amounts of missing data before the column is judged unfit for analysis; identifiers are strictest because a missing key literally breaks row identity. |
 | "Too sparse" override | `missing_rate > 60%` | Regardless of tag, a column this empty is reclassified `too_sparse` rather than whatever its normal suitability rule would say. |
-| Null-policy thresholds (selected) | `25%` (categorical too sparse), `40%` (categorical flag-only), `35%` (numeric flag-only ceiling), `20%` (mean-imputation ceiling for near-normal data), `10%`/`30%` (KNN/iterative eligibility band), `60%` (drop-column trigger) | `_derive_null_policy` — a full decision table combining semantic tag, missingness %, distribution shape, and correlation strength; thresholds are conservative engineering judgment calls documented inline in the function, not derived from a formal statistical test. |
-| Multivariate-imputation trigger | ≥2 correlated partners with `\|r\| ≥ 0.9` **and** `10–35%` missing → iterative; `\|r\| ≥ 0.85` **and** `10–30%` missing → KNN | Only reach for a more complex/expensive imputation method when there's real correlated signal to exploit — otherwise fall back to simple median/mean. |
+| Unknown-label ceiling | ≤20 categories and ≤25% blank | `_derive_null_policy` — blank labels become "Unknown"; every other blank is left blank and flagged. |
 | Percentage `unit_scale` auto-detect | `ratio` if 95th percentile ≤ 1.0, else `percent` | `_enrich_missingness_metadata` — a simple, robust rule to tell "0.0–1.0 scale" from "0–100 scale" percentages without hardcoding per-dataset assumptions. |
 
 ---
@@ -56,13 +55,10 @@ This file exists because "where did that number come from?" is one of the most c
 
 | Constant | Value(s) by profile (`strict` / `balanced` / `lenient`) | Why |
 |---|---|---|
-| `currency_max_abs_value` | 1.1B / 1.0B / 10.0B | Plausibility ceiling for a single currency cell — catches a currency-parsing bug (e.g. decimal-separator mis-detection producing a 1000× inflated number) as a **hard pipeline-halting error**, tuned looser for `lenient` domains where huge legitimate values are more plausible. |
+| `currency_max_abs_value` | 1.1B / 1.0B / 10.0B | Amounts above this add a review note. They are kept, and the run continues. |
 | `max_reasonable_tax_rate` | 0.30 / 0.40 / 0.60 | Flags a row where tax exceeds this fraction of the amount as implausible — `strict` (finance domain) assumes tax rates are realistically capped near 30%; `lenient` tolerates more before flagging. |
 | `reconciliation_rel_tol` / `reconciliation_abs_tol` | 1% & 0.50 / 2% & 1.0 / 5% & 2.0 | Tolerance for `total ≈ amount + tax − discount` — the wider absolute+relative combination (`max()` of the two) avoids false failures from floating-point rounding on tiny amounts while still catching real reconciliation breaks on large ones. |
 | `quality_weights` | e.g. strict: null 0.55 / fail 0.35 / dup 0.10 | How much each defect type docks the 0–100 quality score — `strict` weights missing data most heavily (financial data with gaps is riskiest), `lenient` spreads weight more evenly including duplicates. |
-| `DEFAULT_KNN_NEIGHBORS` | `5` | Standard default `k` for `sklearn.KNNImputer` — a common, unremarkable default that works reasonably across dataset sizes; clamped to `min(k, n_rows−1)` so it never errors on tiny datasets. |
-| `DEFAULT_ITERATIVE_MAX_ITER` | `10` | `sklearn.IterativeImputer`'s convergence budget — enough rounds for the MICE-style algorithm to stabilize on typical business datasets without excessive runtime. |
-| Row-survival floor | `≥ 50%` of input rows must survive any single step | `_assert_row_survival_or_abort` — if more than half the rows vanish in one step, that's almost certainly a **bug** (e.g. a bad merge key), not legitimate deduplication; the pipeline halts loudly instead of silently shipping a decimated dataset. |
 | `FUZZY_MATCH_MAX_DISTANCE` | `2` (Levenshtein edit distance) | Empirically verified against real dataset category values to catch typo-level variants (`"Cancelled"`/`"Canceled"` = distance 1) without being so loose it merges unrelated short words. |
 | `FUZZY_MATCH_MIN_LENGTH` | `6` characters | Guards against short codes/antonyms trivially within distance 2 of each other (`"North"`/`"South"` = distance 2, `"Cc"`/`"Dc"` = distance 1) being spuriously merged — verified this length gate keeps every legitimate merge found in real data while excluding every observed false-positive risk. |
 | First-letter match requirement | same first character (case-insensitive) | Real spelling variants/typos of the same word essentially never change the leading character; this alone stops `"Houston"`/`"Boston"` (distance 2, both 6+ chars, but genuinely different real names) from merging, without rejecting any legitimate merge. |
@@ -77,18 +73,16 @@ This file exists because "where did that number come from?" is one of the most c
 | `ONE_HOT_LOW_CARDINALITY` | `10` | ≤10 distinct categories get full one-hot encoding — a widely-used practical cutoff before column-count explosion becomes a real problem. |
 | `ONE_HOT_TOP_N` | `8` | Above the cardinality threshold, keep the top 8 most frequent categories + a single "Other" bucket — preserves signal from the dominant categories without an unbounded column count. |
 | One-hot near-unique safety net | skip encoding if `cardinality / n_rows > 0.5` and `cardinality > 10` | A column this close to unique-per-row is very likely a mistagged identifier/date that slipped past upstream checks — one-hot/Top-N+Other would be meaningless (the "Other" bucket would swallow nearly every row). |
-| Adaptive outlier clipping — base rule | IQR **×1.5** (Q1−1.5IQR .. Q3+1.5IQR) | Standard Tukey mild-outlier fence, used as the *default* clipping bound. |
-| Adaptive outlier clipping — percentile mode | `1–99%` (critical risk) / `5–95%` (high risk) / `2.5–97.5%` (else) — triggered only when Agent 1's own distribution analysis shows real skew/outliers **or** the dataset's assessed risk tier is high/critical | Switching to percentile bounds only on *evidenced* skew (not by semantic tag alone) was a direct fix for a documented bug where percentage/count columns were always percentile-clipped regardless of whether they actually had outliers, manufacturing a fake ~5% "outlier rate" purely by construction. |
 
 ---
 
-## Agent 4 — Statistical Analysis & Charts ([agent_4.py](backend/agents/agent_4.py), [chart_planner.py](backend/agents/chart_planner.py))
+## Agent 4 — Statistical Analysis & Charts ([agent_4.py](backend/agents/agent_4.py), [analysis/](backend/agents/analysis/), [chart_planner.py](backend/agents/chart_planner.py))
 
 | Constant | Value | Why |
 |---|---|---|
 | `ANOMALY_Z_THRESHOLD` | `3.5` | Wider than the "textbook" z=3 — chosen to reduce false positives on business data where a z=3 rule flags too many merely-large-but-legitimate transactions; 3.5 is a common, slightly more conservative convention. |
 | `ANOMALY_SKEW_THRESHOLD` | `1.0` (absolute skewness) | Beyond this, a plain mean/std z-score is unreliable (skew inflates std enough to hide or over-flag anomalies), so the method switches to log-z or IQR instead. |
-| `ANOMALY_IQR_MULTIPLIER` | `3.0` (Tukey's "**far-out**" fence, not the 1.5 "outer fence" used for clipping in Agent 3) | An audit measured that the 1.5× rule flags ~24% of rows on a real right-skewed column — far too noisy to *report as anomalies* (vs. Agent 3's 1.5× which is fine for silent *clipping*). 3.0 keeps this a rare, meaningful *flag* (surfaced, never removed). Overridable via `ANOMALY_IQR_MULTIPLIER` env var. |
+| `ANOMALY_IQR_MULTIPLIER` | `3.0` (Tukey's "**far-out**" fence) | An audit measured that the 1.5× rule flags ~24% of rows on a real right-skewed column — far too noisy to *report as anomalies* (vs. Agent 3's 1.5× which is fine for silent *clipping*). 3.0 keeps this a rare, meaningful *flag* (surfaced, never removed). Overridable via `ANOMALY_IQR_MULTIPLIER` env var. |
 | `CORRELATION_HEATMAP_MIN_R` | `0.3` | A heatmap of near-zero correlations tells the reader nothing — skip drawing it entirely unless at least one pair reaches this minimum relationship strength. |
 | `MAX_CHARTS_PER_REPORT` | `16` (env-overridable) | Without a cap, a wide dataset produces dozens of charts of wildly uneven value; capping and ranking by informativeness score keeps the report focused on what's actually worth showing. |
 | `CHART_SAVE_DPI` / `MAX_CHART_DIM_PX` | `150` dpi / `1600` px | Hard ceiling on saved PNG dimensions *regardless of how many categories/periods drove the figure's size* (500 months, 1000 categories, etc.) — keeps report file size and rendering sane. |

@@ -157,18 +157,6 @@ class TestAgent2Improvements(unittest.TestCase):
 
 
 class TestAgent3Improvements(unittest.TestCase):
-    def test_adaptive_outlier_clipping_uses_distribution_signals(self):
-        series = pd.Series([10] * 20 + [1000])
-        meta = {"semantic_tag": "currency", "intended_type": "float", "scaling_allowed": True}
-        profile = {"distribution_analysis": {"distribution_type": "right_skewed", "has_significant_outliers": True}}
-        context = {"risk_assessment": "critical"}
-
-        clipped, clipped_count, bounds = agent_3._adaptive_outlier_clipping(series, meta, {}, profile=profile, data_quality_context=context)
-
-        self.assertGreater(clipped_count, 0)
-        self.assertTrue(bounds["method"].startswith("percentile"))
-        self.assertLessEqual(float(clipped.max()), bounds["upper"])
-
     def test_enhanced_quality_score_returns_component_scores(self):
         df_raw = pd.DataFrame({"a": [1, None, 3], "b": [1, 2, 3]})
         df_clean = pd.DataFrame({"a": [1, 2, 3], "b": [1, 2, 3]})

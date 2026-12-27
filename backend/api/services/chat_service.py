@@ -24,7 +24,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
 
+from agents.analysis.sales import describe_sales
 from agents.llm_client import OPENAI_MODEL, chat_json
+from agents.table_reader import read_csv_table
 from api.config import get_settings
 from api.services import rag_service
 from api.utils.serialization import chart_url, json_safe
@@ -97,6 +99,7 @@ def build_dataset_context(result: dict[str, Any]) -> dict[str, Any]:
             "columns": summary.get("columns"),
             "quality_score": summary.get("quality_score"),
         },
+        "sales": stats.get("sales"),
         "chart_plan": stats.get("chart_plan", {}),
         "available_columns": schema,
         "descriptive_stats": stats.get("descriptive", {}),
@@ -221,7 +224,7 @@ def _build_rag_user_content(retrieved: dict[str, Any], question: str, history: l
     rows = retrieved.get("rows") or []
     # Most facts are one short sentence; the column list and per-column value
     # counts are the useful-when-long exceptions the data-query engine relies on.
-    _fact_budget = {"columns_overview": 1600, "category_distribution": 700}
+    _fact_budget = {"columns_overview": 1600, "sales": 1200, "category_distribution": 700}
     compact_facts = [
         {"type": doc.get("doc_type"),
          "text": _truncate_text(doc.get("doc_text"), _fact_budget.get(doc.get("doc_type"), 320))}
@@ -308,7 +311,9 @@ def _fallback_answer(context: dict[str, Any], question: str) -> dict[str, Any]:
     q = question.lower()
     dataset = context.get("dataset", {})
 
-    if any(k in q for k in ("correlat", "relationship", "related")):
+    if context.get("sales") and any(k in q for k in ("sales", "sold", "sell", "revenue", "refund", "takings")):
+        answer = " ".join(describe_sales(context["sales"]))
+    elif any(k in q for k in ("correlat", "relationship", "related")):
         pairs = context.get("strong_correlations") or []
         if pairs:
             lines = [f"{p['col1']} and {p['col2']} ({p['strength']} {p['direction']}, r={p['pearson_r']})" for p in pairs[:3]]
@@ -318,7 +323,7 @@ def _fallback_answer(context: dict[str, Any], question: str) -> dict[str, Any]:
     elif any(k in q for k in ("trend", "growth", "season")):
         growth = context.get("growth_rates") or {}
         season = context.get("seasonality") or {}
-        if season.get("monthly"):
+        if (season.get("monthly") or {}).get("best_month"):
             best = season["monthly"].get("best_month", {})
             worst = season["monthly"].get("worst_month", {})
             answer = f"The strongest month was {best.get('month')} and the weakest was {worst.get('month')}."
@@ -529,10 +534,9 @@ def render_chart_request(
 #
 # Source (see _load_job_dataframe): Agent 3's in-memory cleaned frame when it's
 # still resident — type-coerced, deduplicated, text-normalized, with derived
-# business-metric / date-part columns and scaled columns swapped back to their
-# raw values — otherwise a re-read of the per-job upload (job.csv_path, NOT the
-# shared cleaned_data.csv export, which agent_3._export_cleaned_dataset
-# overwrites for every job). Encoded one-hot/ordinal columns stay unqueryable
+# business-metric / date-part columns (jobs saved before scaling was removed get
+# their raw values swapped back) — otherwise a re-read of the per-job upload
+# (job.csv_path). Encoded one-hot/ordinal columns stay unqueryable
 # via the schema_blueprint analysis_allowed=False guard.
 
 _QUERY_DF_CACHE: dict[str, tuple[float, pd.DataFrame]] = {}  # job_id -> (csv mtime, df)
@@ -549,9 +553,9 @@ def _load_job_dataframe(job: "Job") -> pd.DataFrame | None:
     business-metric / date-part columns (so "average profit margin" is
     answerable even when no literal margin column was uploaded).
 
-    Falls back to re-reading the original per-job upload — cached per job_id,
-    mtime-invalidated, and capped at ``_QUERY_DF_CACHE_MAX`` entries — for jobs
-    whose in-memory state is gone (e.g. after a process restart).
+    Finished jobs no longer hold that frame, so they read the cleaned export of
+    their own run, or the original upload if there is no export. Either is cached
+    per job_id, mtime-invalidated, and capped at ``_QUERY_DF_CACHE_MAX`` entries.
     """
     state = getattr(job, "state", None) or {}
     cleaned = state.get("cleaned_df")
@@ -571,13 +575,15 @@ def _load_job_dataframe(job: "Job") -> pd.DataFrame | None:
                 cleaned[col] = cleaned[raw_col]
         return cleaned
 
-    if not job.csv_path or not os.path.exists(job.csv_path):
+    export = state.get("cleaned_csv_path") or ""
+    path = export if os.path.exists(export) else job.csv_path
+    if not path or not os.path.exists(path):
         return None
-    mtime = os.path.getmtime(job.csv_path)
+    mtime = os.path.getmtime(path)
     cached = _QUERY_DF_CACHE.get(job.job_id)
     if cached is not None and cached[0] == mtime:
         return cached[1]
-    df = pd.read_csv(job.csv_path, low_memory=False)
+    df = pd.read_csv(path, low_memory=False) if path == export else read_csv_table(path)
     if len(_QUERY_DF_CACHE) >= _QUERY_DF_CACHE_MAX and job.job_id not in _QUERY_DF_CACHE:
         _QUERY_DF_CACHE.pop(next(iter(_QUERY_DF_CACHE)))  # evict oldest (insertion order)
     _QUERY_DF_CACHE[job.job_id] = (mtime, df)

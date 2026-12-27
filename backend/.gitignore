@@ -14,3 +14,4 @@ outputs/
 
 # Local input data files
 *.csv
+!tests/sales_files/*.csv

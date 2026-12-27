@@ -7,17 +7,17 @@ import pandas as pd
 import matplotlib.pyplot as plt
 from PIL import Image
 
-from agents import agent_4
+from agents.analysis import charts, distributions, trends
 
 
 class TestChartDimensionCap(unittest.TestCase):
     def setUp(self):
         self._tmpdir = tempfile.TemporaryDirectory()
-        self._original_dir = agent_4.CHARTS_DIR
-        agent_4.CHARTS_DIR = self._tmpdir.name
+        self._original_dir = charts.CHARTS_DIR
+        charts.CHARTS_DIR = self._tmpdir.name
 
     def tearDown(self):
-        agent_4.CHARTS_DIR = self._original_dir
+        charts.CHARTS_DIR = self._original_dir
         self._tmpdir.cleanup()
 
     def _image_size(self, path):
@@ -27,11 +27,11 @@ class TestChartDimensionCap(unittest.TestCase):
     def test_save_clamps_oversized_figure_to_dimension_cap(self):
         fig, ax = plt.subplots(figsize=(500, 4))
         ax.bar(range(500), range(500))
-        path = agent_4._save(fig, "oversized_chart")
+        path = charts._save(fig, "oversized_chart")
 
         width, height = self._image_size(path)
-        self.assertLessEqual(width, agent_4.MAX_CHART_DIM_PX)
-        self.assertLessEqual(height, agent_4.MAX_CHART_DIM_PX)
+        self.assertLessEqual(width, charts.MAX_CHART_DIM_PX)
+        self.assertLessEqual(height, charts.MAX_CHART_DIM_PX)
 
     def test_dense_quarter_labels_are_thinned_and_rotated_readably(self):
         fig, ax = plt.subplots(figsize=(8, 4))
@@ -40,7 +40,7 @@ class TestChartDimensionCap(unittest.TestCase):
         ax.set_xticks(range(len(labels)))
         ax.set_xticklabels(labels)
 
-        agent_4._thin_axis_tick_labels(ax)
+        charts._thin_axis_tick_labels(ax)
 
         visible = [label for label in ax.get_xticklabels() if label.get_visible()]
         self.assertLessEqual(len(visible), 24)
@@ -54,14 +54,14 @@ class TestChartDimensionCap(unittest.TestCase):
         df = pd.DataFrame({"segment": categories})
         schema = {"segment": {"semantic_tag": "categorical_label", "intended_type": "string"}}
 
-        result, chart_candidates = agent_4._category_distributions(df, schema)
+        result, chart_candidates = distributions._category_distributions(df, schema)
 
         self.assertEqual(len(chart_candidates), 1)
         width, height = self._image_size(chart_candidates[0]["path"])
-        self.assertLessEqual(width, agent_4.MAX_CHART_DIM_PX)
-        self.assertLessEqual(height, agent_4.MAX_CHART_DIM_PX)
+        self.assertLessEqual(width, charts.MAX_CHART_DIM_PX)
+        self.assertLessEqual(height, charts.MAX_CHART_DIM_PX)
         # full-fidelity stats are preserved even though the chart is grouped
-        self.assertGreater(len(result["segment"]), agent_4.CATEGORY_CHART_MAX_BARS)
+        self.assertGreater(len(result["segment"]), distributions.CATEGORY_CHART_MAX_BARS)
 
     def test_monthly_growth_chart_with_hundreds_of_periods_stays_within_cap(self):
         n_months = 500
@@ -76,13 +76,13 @@ class TestChartDimensionCap(unittest.TestCase):
         })
         schema = {"Revenue": {"semantic_tag": "currency", "intended_type": "float", "financial_role": "revenue"}}
 
-        result, chart_candidates = agent_4._growth_rates(df, schema)
+        result, chart_candidates = trends._growth_rates(df, schema)
 
         self.assertEqual(len(result["monthly"]), n_months - 1)  # dropna() drops the first NaN pct_change row
         self.assertTrue(chart_candidates)
         width, height = self._image_size(chart_candidates[0]["path"])
-        self.assertLessEqual(width, agent_4.MAX_CHART_DIM_PX)
-        self.assertLessEqual(height, agent_4.MAX_CHART_DIM_PX)
+        self.assertLessEqual(width, charts.MAX_CHART_DIM_PX)
+        self.assertLessEqual(height, charts.MAX_CHART_DIM_PX)
 
 
 if __name__ == "__main__":

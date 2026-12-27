@@ -34,6 +34,8 @@ CHART_TYPES = frozenset({
 # Which report section each family belongs to. Families missing here fall
 # back to "explore" (the general findings section).
 SECTION_BY_FAMILY = {
+    "sales_by_day": "direction",
+    "sales_by_weekday": "direction",
     "dimension_ranking": "what_matters",
     "pareto": "what_matters",
     "distribution": "shape",

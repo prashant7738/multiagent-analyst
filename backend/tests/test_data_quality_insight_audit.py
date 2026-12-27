@@ -8,6 +8,8 @@ import numpy as np
 import pandas as pd
 
 from agents import agent_3, agent_4, agent_6
+from agents.analysis import quality
+from agents.analysis.correlation import _correlation
 
 
 class TestStructuralRules(unittest.TestCase):
@@ -16,7 +18,7 @@ class TestStructuralRules(unittest.TestCase):
         df = pd.DataFrame({"Units Sold": values})
         schema = {"Units Sold": {"semantic_tag": "count", "intended_type": "int"}}
 
-        result = agent_4._detect_data_quality_issues(df, schema)
+        result = quality._detect_data_quality_issues(df, schema)
 
         self.assertEqual(result["data_quality_issue_rows"], 0)
         self.assertNotIn("Units Sold_range_failed", result["issues_by_rule"])
@@ -32,7 +34,7 @@ class TestStructuralRules(unittest.TestCase):
         df = pd.DataFrame({"quantity": values})
         schema = {"quantity": {"semantic_tag": "count", "intended_type": "int"}}
 
-        result = agent_4._detect_data_quality_issues(df, schema)
+        result = quality._detect_data_quality_issues(df, schema)
 
         self.assertEqual(result["data_quality_issue_rows"], 0)
         self.assertEqual(result["issues_by_rule"], {})
@@ -40,27 +42,10 @@ class TestStructuralRules(unittest.TestCase):
     def test_unconfigured_percentage_rule_uses_fixed_percent_bounds(self):
         df = pd.DataFrame({"discount_pct": [0.0, 25.0, 100.0, 101.0]})
 
-        result = agent_4._detect_data_quality_issues(df, {})
+        result = quality._detect_data_quality_issues(df, {})
 
         self.assertEqual(result["data_quality_issue_rows"], 1)
 
-    def test_clean_count_column_is_not_percentile_clipped_by_tag_alone(self):
-        # A uniformly-distributed "count" column has zero genuine outliers (per
-        # Agent 1's own IQR-based distribution_analysis below), so outlier
-        # clipping must not manufacture a ~5% flag purely because semantic_tag
-        # is "count"/"currency"/"percentage" - that would silently mutate real,
-        # valid values (e.g. Units Sold 2..10000) on ANY dataset with such a tag.
-        series = pd.Series(range(1, 10001))
-        meta = {"semantic_tag": "count", "intended_type": "int", "scaling_allowed": True}
-        profile = {"distribution_analysis": {"distribution_type": "normal", "has_significant_outliers": False}}
-        context = {"risk_assessment": "low"}
-
-        clipped, clipped_count, bounds = agent_3._adaptive_outlier_clipping(
-            series, meta, {}, profile=profile, data_quality_context=context
-        )
-
-        self.assertEqual(clipped_count, 0)
-        self.assertEqual(bounds["method"], "iqr")
 
 
 class TestDerivedLeadTimeAndCorrelation(unittest.TestCase):
@@ -78,7 +63,7 @@ class TestDerivedLeadTimeAndCorrelation(unittest.TestCase):
         }
 
         result, _, derivation_map = agent_3._derive_business_metrics(df.copy(), schema)
-        correlation, _ = agent_4._correlation(
+        correlation, _ = _correlation(
             result,
             {"__metadata__": {"derived_metric_sources": derivation_map}, **schema},
         )

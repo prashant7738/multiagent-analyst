@@ -27,6 +27,9 @@ from collections import Counter
 
 from agents.agent_1 import GraphState
 from agents.agent_2 import _infer_intended_types
+from agents.source_totals import (
+    apply_totals_to_quality, check_sales_total, compare_with_source, describe_mismatch, describe_sales_mismatch,
+)
 from main import update_reliability
 
 
@@ -122,6 +125,20 @@ def _check_row_column_reconciliation(state, ledger):
         "row_reconciliation", ok,
         f"row_accounting.final_rows={expected_final}, cleaned_df rows={actual_final}",
     )
+
+
+def _check_totals_against_source(state, ledger):
+    """Every number column must still add up to what the uploaded file says."""
+    result = compare_with_source(state)
+    status = result["status"]
+    not_matching = [item["column"] for item in result["columns"] if item["status"] != "match"]
+    ledger.record(
+        "source_totals", status == "match",
+        f"status={status}, columns_checked={len(result['columns'])}, not_a_plain_match={not_matching[:5]}, "
+        f"repeated_rows={result.get('repeated_rows', 0)} {result.get('reason', '')}".rstrip(),
+        severity="error" if status == "mismatch" else "warning",
+    )
+    return result
 
 
 def _check_schema_dataframe_consistency(state, ledger):
@@ -382,6 +399,17 @@ def agent5_output_validator(state: GraphState) -> GraphState:
     print("[Agent 5] Starting output validation")
 
     _check_row_column_reconciliation(state, ledger)
+    source_totals = _check_totals_against_source(state, ledger)
+    if source_totals["status"] == "mismatch":
+        errors.append(f"Agent5: {describe_mismatch(source_totals)}")
+    data_quality = apply_totals_to_quality(state.get("data_quality") or {}, source_totals)
+    sales_total = check_sales_total(state)
+    if sales_total:
+        ledger.record("sales_total", sales_total["status"] == "match", str(sales_total),
+                      severity="error" if sales_total["status"] == "mismatch" else "warning")
+        data_quality = apply_totals_to_quality(data_quality, sales_total)
+        if sales_total["status"] == "mismatch":
+            errors.append(f"Agent5: {describe_sales_mismatch(sales_total)}")
     _check_schema_dataframe_consistency(state, ledger)
     _check_quality_score_bounds(state, ledger)
     _check_stats_numeric_sanity(state, ledger)
@@ -411,6 +439,8 @@ def agent5_output_validator(state: GraphState) -> GraphState:
 
     validation_report = {
         "tier1_checks": ledger.checks,
+        "source_totals": source_totals,
+        "sales_total": sales_total,
         "semantic_tagging_agreement": semantic_agreement,
         "overall_validation_score": overall_validation_score,
         "passed": passed,
@@ -449,6 +479,7 @@ def agent5_output_validator(state: GraphState) -> GraphState:
 
     return {
         **state_with_reliability,
+        "data_quality": data_quality,
         "validation_report": validation_report,
         "errors": errors,
     }

@@ -3,7 +3,7 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from agents import agent_4
+from agents.analysis.correlation import _correlation, flag_leakage_columns
 
 
 class TestFlagLeakageColumns(unittest.TestCase):
@@ -16,7 +16,7 @@ class TestFlagLeakageColumns(unittest.TestCase):
         })
         corr = df.corr(method="pearson")
 
-        flagged = agent_4.flag_leakage_columns(df, corr)
+        flagged = flag_leakage_columns(df, corr)
 
         self.assertIn("CustomerId", flagged)
         self.assertIn("risk_score", flagged)
@@ -36,7 +36,7 @@ class TestFlagLeakageColumns(unittest.TestCase):
         numeric = df[["revenue", "cost"]]
         corr = numeric.corr(method="pearson")
 
-        flagged = agent_4.flag_leakage_columns(df, corr)
+        flagged = flag_leakage_columns(df, corr)
 
         self.assertNotIn("IsValid", flagged)
         self.assertNotIn("Guideline", flagged)
@@ -56,7 +56,7 @@ class TestFlagLeakageColumns(unittest.TestCase):
         })
         corr = df.corr(method="pearson")
 
-        flagged = agent_4.flag_leakage_columns(df, corr)
+        flagged = flag_leakage_columns(df, corr)
 
         self.assertIn("prob_class_0", flagged)
         self.assertIn("prob_class_1", flagged)
@@ -69,7 +69,7 @@ class TestFlagLeakageColumns(unittest.TestCase):
         })
         corr = df[["amount"]].corr(method="pearson")
 
-        flagged = agent_4.flag_leakage_columns(df, corr)
+        flagged = flag_leakage_columns(df, corr)
 
         self.assertIn("row_uuid", flagged)
 
@@ -83,7 +83,7 @@ class TestCorrelationExcludesLeakageColumns(unittest.TestCase):
         cost = 0.6 * revenue + rng.normal(0, 5, n)
         df = pd.DataFrame({"customer_id": customer_id, "revenue": revenue, "cost": cost})
 
-        correlation, _ = agent_4._correlation(df, {})
+        correlation, _ = _correlation(df, {})
 
         flagged_columns = correlation.get("flagged_columns", [])
         strong_pairs = correlation.get("strong_pairs", [])

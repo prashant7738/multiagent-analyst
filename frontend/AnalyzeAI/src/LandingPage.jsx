@@ -13,15 +13,15 @@ export default function LandingPage() {
   const faqItems = [
     {
       q: "What kind of data does AnalyzeAI accept?",
-      a: "CSV files with structured business data — sales records, transaction logs, expense sheets, inventory data, financial statements. Column types and semantics are detected automatically.",
+      a: "A CSV file of your sales with a date and an amount on each line: a till export, an online shop export, or your own spreadsheet saved as CSV. Item, quantity, payment type and refunds are used when they are there. Excel files need to be saved as CSV first.",
     },
     {
       q: "How does the multi-agent pipeline work?",
       a: "Six agents run in sequence: Structural Profiler, Semantic Tagger, Preprocessor, Statistics & Visualization, Quality Guardrail, and Report Assembly. Each hands verified state to the next.",
     },
     {
-      q: "How does it prevent hallucinated insights?",
-      a: "The LLM never interprets raw data. It only receives validated statistical summaries produced by deterministic agents, and a guardrail enforces a confidence threshold of at least 0.95 before any insight reaches the report.",
+      q: "How do I know the numbers are right?",
+      a: "The sales total is added up a second time from your original file and compared with the report. If they differ, no report is made and you are told why. If your file does not show whether 03/04 is March or April, the report says which one it used.",
     },
     {
       q: "What does the final report look like?",
@@ -33,14 +33,14 @@ export default function LandingPage() {
     },
     {
       q: "Is my uploaded data stored permanently?",
-      a: "Uploaded files are processed for your analysis session. Don't upload anything you aren't authorized to analyze — this is a tool, not long-term storage.",
+      a: "Your file and its report stay on the server until you delete the analysis from your History page. Only upload data you are allowed to share.",
     },
   ];
 
   const steps = [
-    { n: "01", title: "Upload a CSV", body: "Sales records, expenses, transactions — up to 100 MB." },
+    { n: "01", title: "Upload a CSV", body: "An export from your till, online shop or spreadsheet, up to 100 MB." },
     { n: "02", title: "Agents run live", body: "Watch each stage complete with plain-language status." },
-    { n: "03", title: "Read the results", body: "Executive summary first, evidence underneath it." },
+    { n: "03", title: "Read the results", body: "Total sales first, then your best days and best sellers." },
     { n: "04", title: "Share the report", body: "Download a formatted PDF or HTML deliverable." },
   ];
 
@@ -60,9 +60,9 @@ export default function LandingPage() {
           >
             <span className="opacity-50">v1.0.0</span>
             <span className="mx-2 opacity-30">·</span>
-            <span className="opacity-50">Deterministic Analysis</span>
+            <span className="opacity-50">Sales reports</span>
             <span className="mx-2 opacity-30">·</span>
-            <span className="opacity-50">LLM Pipeline</span>
+            <span className="opacity-50">For small shops</span>
           </motion.div>
 
           {/* Main Headline */}
@@ -72,9 +72,8 @@ export default function LandingPage() {
             transition={{ duration: 0.8, delay: 0.1 }}
             className="text-5xl md:text-7xl leading-tight mb-6 font-serif font-bold"
           >
-            CSV in.<br />
-            Decision-ready<br />
-            report out.
+            Your daily sales,<br />
+            made clear.
           </motion.h1>
 
           {/* Subheading */}
@@ -84,7 +83,7 @@ export default function LandingPage() {
             transition={{ duration: 0.8, delay: 0.2 }}
             className="text-lg md:text-xl text-ink-secondary max-w-2xl mb-8 leading-relaxed"
           >
-            For teams that understand their data. A small unfair advantage: six deterministic agents validate every number before a word reaches the report.
+            For small shops. Upload your sales file and see what you sold, your best days, your best sellers and your refunds, with the total checked against your own file.
           </motion.p>
 
           {/* CTA Buttons */}
@@ -124,16 +123,16 @@ export default function LandingPage() {
             className="mt-16 pt-8 border-t border-line flex flex-wrap gap-8 text-xs"
           >
             <div>
-              <div className="text-accent font-mono text-xs mb-1">6 AGENTS</div>
-              <div className="text-ink-secondary">Specialized pipeline, not a chatbot</div>
+              <div className="text-accent font-mono text-xs mb-1">YOUR TOTAL, CHECKED</div>
+              <div className="text-ink-secondary">Added up twice from your file</div>
             </div>
             <div>
-              <div className="text-accent font-mono text-xs mb-1">95% CONFIDENCE</div>
-              <div className="text-ink-secondary">Minimum threshold to ship</div>
+              <div className="text-accent font-mono text-xs mb-1">NOTHING FILLED IN</div>
+              <div className="text-ink-secondary">Blank amounts stay blank</div>
             </div>
             <div>
-              <div className="text-accent font-mono text-xs mb-1">DETERMINISTIC</div>
-              <div className="text-ink-secondary">Same input, same result</div>
+              <div className="text-accent font-mono text-xs mb-1">PLAIN WORDS</div>
+              <div className="text-ink-secondary">No statistics knowledge needed</div>
             </div>
           </motion.div>
         </div>
@@ -148,7 +147,7 @@ export default function LandingPage() {
             transition={{ duration: 0.6 }}
             className="text-4xl md:text-5xl font-serif font-bold mb-4"
           >
-            The pipeline.
+            How it works.
           </motion.h2>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -156,7 +155,7 @@ export default function LandingPage() {
             transition={{ duration: 0.6, delay: 0.1 }}
             className="text-ink-secondary text-lg mb-12 max-w-2xl"
           >
-            No guessing. No hallucinations. Six deterministic agents run in sequence on a LangGraph DAG. Each hands verified state to the next.
+            Your file goes through six steps: read, understand, clean, calculate, check and explain.
           </motion.p>
 
           {/* Steps Grid */}
@@ -190,7 +189,7 @@ export default function LandingPage() {
             transition={{ duration: 0.6 }}
             className="text-4xl md:text-5xl font-serif font-bold mb-4"
           >
-            Built for precision.
+            Made for shop owners.
           </motion.h2>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -198,22 +197,22 @@ export default function LandingPage() {
             transition={{ duration: 0.6, delay: 0.1 }}
             className="text-ink-secondary text-lg mb-12 max-w-2xl"
           >
-            Every number validated. Every insight grounded in statistics, not speculation.
+            The figures come from your file. If something is unclear, the report says so.
           </motion.p>
 
           <div className="space-y-8">
             {[
               {
-                title: "A pipeline, not a chatbot",
-                body: "Six deterministic agents run in sequence on a LangGraph DAG. Each hands verified state to the next — same input, same analysis.",
+                title: "Your sales at a glance",
+                body: "Total sales, refunds, average sale, best day, strongest weekday, best sellers and payment types, when your file has those columns.",
               },
               {
-                title: "Statistics before stories",
-                body: "Descriptive stats, correlations, and trend regressions are computed with pandas, NumPy, and SciPy before any language model writes a word.",
+                title: "Numbers before words",
+                body: "All figures are calculated by ordinary code. AI helps label your columns and write the summary; it does not do the adding up.",
               },
               {
-                title: "Nothing ships unvalidated",
-                body: "A guardrail agent cross-checks every number against the source data. Below 0.95 confidence, the report is held back instead of guessed.",
+                title: "Stops when totals disagree",
+                body: "The sales total is added up a second time from your original file. If the two do not agree, you get an explanation instead of a report.",
               },
             ].map((feature, i) => (
               <motion.div
@@ -293,7 +292,7 @@ export default function LandingPage() {
             viewport={{ once: true }}
             className="text-4xl md:text-5xl font-serif font-bold mb-6"
           >
-            Ready to analyze.
+            See your own sales.
           </motion.h2>
           <motion.p
             initial={{ opacity: 0, y: 20 }}
@@ -302,7 +301,7 @@ export default function LandingPage() {
             viewport={{ once: true }}
             className="text-ink-secondary text-lg mb-8"
           >
-            Upload your CSV. Let the pipeline work. Get actionable intelligence.
+            Upload a sales file and see how your shop is doing.
           </motion.p>
 
           <motion.button
@@ -327,7 +326,7 @@ export default function LandingPage() {
           <div className="flex flex-col md:flex-row justify-between items-center gap-8 text-sm text-ink-secondary">
             <div>
               <div className="font-serif font-bold text-neutral-900 dark:text-white mb-1">AnalyzeAI</div>
-              <div className="text-xs">Deterministic data analysis. No speculation.</div>
+              <div className="text-xs">Clear sales reports for small shops.</div>
             </div>
             <div className="flex gap-8">
               <a href="#" className="hover:text-neutral-900 dark:hover:text-white transition-colors">

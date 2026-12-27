@@ -3,7 +3,8 @@ import unittest
 import numpy as np
 import pandas as pd
 
-from agents import agent_3, agent_4
+from agents import agent_3
+from agents.analysis.correlation import _correlation, _is_formulaic_pair
 
 
 class TestDerivationMapTracking(unittest.TestCase):
@@ -47,7 +48,7 @@ class TestTautologicalCorrelationExclusion(unittest.TestCase):
             "derived_profit": ["revenue", "cost"],
         })
 
-        correlation, _ = agent_4._correlation(df, schema_blueprint)
+        correlation, _ = _correlation(df, schema_blueprint)
 
         formulaic_pairs = {(p["col1"], p["col2"]) for p in correlation["formulaic_pairs"]}
         strong_pairs = {(p["col1"], p["col2"]) for p in correlation["strong_pairs"]}
@@ -69,7 +70,7 @@ class TestTautologicalCorrelationExclusion(unittest.TestCase):
         })
         schema_blueprint = self._schema_with_derivation_map({})
 
-        correlation, _ = agent_4._correlation(df, schema_blueprint)
+        correlation, _ = _correlation(df, schema_blueprint)
 
         strong_pairs = {(p["col1"], p["col2"]) for p in correlation["strong_pairs"]}
         self.assertTrue(
@@ -102,7 +103,7 @@ class TestTautologicalCorrelationExclusion(unittest.TestCase):
             },
         }
 
-        correlation, _ = agent_4._correlation(df, schema_blueprint)
+        correlation, _ = _correlation(df, schema_blueprint)
 
         formulaic_pairs = {
             frozenset((p["col1"], p["col2"]))
@@ -117,9 +118,9 @@ class TestTautologicalCorrelationExclusion(unittest.TestCase):
 
     def test_is_formulaic_pair_checks_both_directions(self):
         derivation_map = {"derived_profit": ["revenue", "cost"]}
-        self.assertTrue(agent_4._is_formulaic_pair("derived_profit", "revenue", derivation_map))
-        self.assertTrue(agent_4._is_formulaic_pair("revenue", "derived_profit", derivation_map))
-        self.assertFalse(agent_4._is_formulaic_pair("revenue", "cost", derivation_map))
+        self.assertTrue(_is_formulaic_pair("derived_profit", "revenue", derivation_map))
+        self.assertTrue(_is_formulaic_pair("revenue", "derived_profit", derivation_map))
+        self.assertFalse(_is_formulaic_pair("revenue", "cost", derivation_map))
 
 
 if __name__ == "__main__":

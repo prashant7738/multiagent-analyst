@@ -123,6 +123,28 @@ class TestStoredCharts(unittest.TestCase):
         self.assertEqual(manager.get_job(job.job_id).state, {"report_path": "r.pdf", report_store.CHARTS_KEY: {"a": "1", "b": "2"}})
 
 
+class TestChatCharts(unittest.TestCase):
+    def test_a_finished_job_can_still_draw_a_chart_that_survives_a_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            charts = Path(tmp) / "charts"
+            table = Path(tmp) / "cleaned.csv"
+            table.write_text("Item,Sales\nPen,10\nBag,90\n")
+            job = Job(job_id="job-9", user_id="u1", state={
+                "cleaned_csv_path": str(table),  # no cleaned_df: it is dropped when the run finishes
+                "schema_blueprint": {c: {"analysis_allowed": True} for c in ("Item", "Sales")}})
+            wanted = {"needs_new_chart": True, "chart_request": {"chart_type": "bar", "x_column": "Item", "y_column": "Sales"}}
+            with patch.object(chat_service, "CHARTS_DIR", str(charts)):
+                answer, chart, made = chat_service._apply_chart_request(job, "Here it is", wanted)
+            self.assertTrue(made, answer)
+            name = chart["url"].removeprefix("/plots/")
+            job.state[report_store.CHARTS_KEY] = report_store.pack_charts([name], charts)
+            (charts / name).unlink()
+            response = reports_routes.get_plot(
+                name, sig=tickets.issue(tickets.plot_scope(name), 60), settings=SimpleNamespace(charts_dir=charts),
+                manager=SimpleNamespace(get_job={"job-9": job}.get))
+            self.assertEqual(response.media_type, "image/png")
+
+
 class TestTwoPartQuestions(unittest.TestCase):
     SALES = "Total sales were 98,130.00. " + "x" * 400 + " The best seller by money was School Bag."
 

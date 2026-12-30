@@ -440,7 +440,10 @@ def _column_usable(df: pd.DataFrame, schema_blueprint: dict, col: str | None) ->
 
 def _save_chat_chart(fig, job_id: str) -> str:
     filename = f"chat_{job_id[:8]}_{uuid.uuid4().hex[:8]}.png"
-    path = os.path.join(CHARTS_DIR, filename)
+    # In the job's own folder, so the copy stored with the job can be found after a restart.
+    folder = os.path.join(CHARTS_DIR, job_id)
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, filename)
     fig.savefig(path, dpi=150, bbox_inches="tight", facecolor="white")
     plt.close(fig)
     return path
@@ -523,7 +526,7 @@ def render_chart_request(
         if chart_type == "line":
             ax.plot(labels, grouped[y_col], marker="o", color=COLORS["primary"], linewidth=2)
         else:
-            ax.bar(labels, grouped[y_col], color=COLORS["bars"][: len(labels)], alpha=0.88)
+            ax.bar(labels, grouped[y_col], color=COLORS["primary"], alpha=0.88)
         ax.set_title(title, fontsize=13, fontweight="bold")
         ax.set_xlabel(x_col)
         ax.set_ylabel(f"{agg}({y_col})")
@@ -857,7 +860,7 @@ def _apply_chart_request(job: "Job", answer: str, llm_out: dict[str, Any]) -> tu
 
     if llm_out.get("needs_new_chart") and llm_out.get("chart_request"):
         state = job.state or {}
-        df = state.get("cleaned_df")
+        df = _load_job_dataframe(job)  # finished jobs no longer hold their data in memory
         schema_blueprint = state.get("schema_blueprint", {}) or {}
         if isinstance(df, pd.DataFrame):
             ok, path_or_reason = render_chart_request(df, schema_blueprint, llm_out["chart_request"], job.job_id)

@@ -1,6 +1,21 @@
 import React, { useCallback, useId, useRef, useState } from "react";
 import { FileUp, FileText, X } from "lucide-react";
+import { MAX_UPLOAD_MB } from "@/lib/api";
 import { cn } from "@/lib/utils";
+
+function problemWith(file) {
+  if (!file.name.toLowerCase().endsWith(".csv")) {
+    return `"${file.name}" is not a CSV file. In Excel or Google Sheets, save or download it as CSV first.`;
+  }
+  if (file.size === 0) return `"${file.name}" is empty. Choose a file with your sales in it.`;
+  if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+    return `"${file.name}" is ${(file.size / 1024 / 1024).toFixed(1)} MB. The limit is ${MAX_UPLOAD_MB} MB, so try a shorter date range.`;
+  }
+  return null;
+}
+
+const fileSize = (bytes) =>
+  bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)} MB` : `${(bytes / 1024).toFixed(1)} KB`;
 
 /**
  * A real dropzone, not a clickable div: keyboard operable (Enter/Space opens
@@ -13,18 +28,22 @@ import { cn } from "@/lib/utils";
 export default function Dropzone({ file, onFile, onClear }) {
   const inputRef = useRef(null);
   const [dragging, setDragging] = useState(false);
+  const [problem, setProblem] = useState(null);
   const inputId = useId();
   const statusId = useId();
 
   const accept = useCallback(
     (f) => {
-      if (f && f.name.toLowerCase().endsWith(".csv")) onFile(f);
+      if (!f) return;
+      const found = problemWith(f);
+      setProblem(found);
+      if (!found) onFile(f);
     },
     [onFile]
   );
 
   const onKeyDown = (e) => {
-    if (e.key === "Enter" || e.key === " ") {
+    if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
       inputRef.current?.click();
     }
@@ -51,7 +70,7 @@ export default function Dropzone({ file, onFile, onClear }) {
         onDragLeave={() => setDragging(false)}
         className={cn(
           "flex w-full cursor-pointer flex-col items-center gap-4 rounded-panel border-2 border-dashed p-10 text-center",
-          "transition-colors duration-150 outline-none",
+          "transition-colors duration-150",
           dragging
             ? "border-accent bg-accent-subtle"
             : file
@@ -66,7 +85,11 @@ export default function Dropzone({ file, onFile, onClear }) {
           accept=".csv"
           className="sr-only"
           tabIndex={-1}
-          onChange={(e) => accept(e.target.files[0])}
+          onChange={(e) => {
+            accept(e.target.files[0]);
+            e.target.value = ""; // so the same file can be chosen again
+          }}
+          onClick={(e) => e.stopPropagation()}
         />
 
         {file ? (
@@ -75,7 +98,7 @@ export default function Dropzone({ file, onFile, onClear }) {
             <div>
               <p className="font-medium text-ink">{file.name}</p>
               <p id={statusId} aria-live="polite" className="tnum mt-1 text-sm text-ink-muted">
-                {(file.size / 1024).toFixed(1)} KB · ready to analyze
+                {fileSize(file.size)}, ready to analyze
               </p>
             </div>
             <button
@@ -83,24 +106,29 @@ export default function Dropzone({ file, onFile, onClear }) {
                 e.stopPropagation();
                 onClear();
               }}
-              className="inline-flex items-center gap-1 text-xs text-ink-muted transition-colors hover:text-danger"
+              className="inline-flex items-center gap-1 rounded-control px-3 py-1.5 text-sm text-ink-muted transition-colors hover:text-danger"
             >
               <X size={12} aria-hidden="true" /> Remove
             </button>
           </>
         ) : (
           <>
-            <FileUp size={32} strokeWidth={1.75} className="text-ink-faint" aria-hidden="true" />
+            <FileUp size={32} strokeWidth={1.75} className="text-ink-muted" aria-hidden="true" />
             <div>
               <p className="font-medium text-ink">Drop your CSV here</p>
-              <p className="mt-1 text-sm text-ink-muted">or press Enter to browse</p>
+              <p className="mt-1 text-sm text-ink-muted">or choose a file from your device</p>
             </div>
-            <p id={statusId} aria-live="polite" className="text-xs text-ink-faint">
-              .csv files · up to 100 MB
+            <p id={statusId} aria-live="polite" className="text-xs text-ink-muted">
+              CSV files up to {MAX_UPLOAD_MB} MB
             </p>
           </>
         )}
       </div>
+      {problem && (
+        <p role="alert" className="mt-3 text-sm text-danger">
+          {problem}
+        </p>
+      )}
     </div>
   );
 }

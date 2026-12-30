@@ -2,19 +2,20 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, CheckCircle2, Loader2, MessageCircleQuestion, Send, Trash2, X } from "lucide-react";
 import { askDatasetQuestion, clearChatHistory, fetchChatHistory, fetchJob, chartUrl } from "@/lib/api";
+import ConfirmDialog from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
 const SUGGESTED_QUESTIONS = [
-  "What are the strongest correlations in this dataset?",
-  "Which category performs best?",
-  "Are there any anomalies I should worry about?",
-  "How reliable is this analysis?",
+  "What sells best?",
+  "Which day was my best, and how much did I sell?",
+  "How do my customers pay?",
+  "Is anything in this file unusual?",
 ];
 
 const PHASE_LABELS = {
-  preparing: "Preparing dataset for indexing…",
-  embedding: "Embedding rows",
-  saving: "Saving vector index…",
+  preparing: "Preparing your file…",
+  embedding: "Reading rows",
+  saving: "Almost done…",
 };
 
 /**
@@ -32,6 +33,7 @@ export default function DatasetChat({ jobId }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [confirmClear, setConfirmClear] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [error, setError] = useState(null);
   // RAG embedding-index state polled from GET /api/jobs/{id}
@@ -129,7 +131,7 @@ export default function DatasetChat({ jobId }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) setOpen(false);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -179,10 +181,6 @@ export default function DatasetChat({ jobId }) {
   // next question is answered without re-indexing the dataset.
   const clearConversation = useCallback(async () => {
     if (clearing || loading || !jobId || messages.length === 0) return;
-    if (typeof window !== "undefined" &&
-        !window.confirm("Clear this conversation? The dataset stays indexed — only the chat is removed.")) {
-      return;
-    }
     setClearing(true);
     setError(null);
     try {
@@ -201,7 +199,7 @@ export default function DatasetChat({ jobId }) {
   const ragFailed = rag?.status === "failed";
   const showRagStrip = open && (ragBuilding || ragReady || ragFailed);
 
-  let ragLabel = "Indexing dataset…";
+  let ragLabel = "Getting your file ready…";
   if (ragBuilding) {
     const phase = rag?.progress?.phase;
     if (phase === "embedding") {
@@ -209,10 +207,10 @@ export default function DatasetChat({ jobId }) {
       const total = Number(rag?.progress?.total ?? 0);
       ragLabel =
         total > 0
-          ? `Embedding rows… ${embedded.toLocaleString("en-US")} / ${total.toLocaleString("en-US")}`
-          : "Embedding rows…";
+          ? `Reading rows… ${embedded.toLocaleString("en-US")} / ${total.toLocaleString("en-US")}`
+          : "Reading rows…";
     } else {
-      ragLabel = PHASE_LABELS[phase] || "Indexing dataset…";
+      ragLabel = PHASE_LABELS[phase] || "Getting your file ready…";
     }
   }
   const ragEmbedded = Number(rag?.progress?.embedded ?? 0);
@@ -240,7 +238,7 @@ export default function DatasetChat({ jobId }) {
           )}
           aria-haspopup="dialog"
           aria-expanded={open}
-          title={ragFailed ? "Dataset indexing failed" : "Ask questions about this dataset"}
+          title={ragFailed ? "Questions are not available for this file" : "Ask questions about this file"}
         >
           <span className="relative inline-flex">
             <MessageCircleQuestion size={17} strokeWidth={1.75} aria-hidden="true" />
@@ -251,7 +249,7 @@ export default function DatasetChat({ jobId }) {
               />
             )}
           </span>
-          Ask about this dataset
+          Ask about this file
         </button>
       )}
 
@@ -273,7 +271,7 @@ export default function DatasetChat({ jobId }) {
               key="panel"
               ref={panelRef}
               role="dialog"
-              aria-label="Ask about this dataset"
+              aria-label="Ask about this file"
               className="fixed top-16 right-0 bottom-0 z-50 flex w-full flex-col border-l border-line bg-canvas sm:max-w-md"
               initial={{ transform: "translateX(100%)" }}
               animate={{ transform: "translateX(0%)" }}
@@ -282,17 +280,17 @@ export default function DatasetChat({ jobId }) {
             >
               <header className="flex items-center justify-between gap-4 border-b border-line bg-raised px-6 py-4 flex-shrink-0">
                 <div>
-                  <h2 className="font-heading text-base font-semibold text-ink">Ask about this dataset</h2>
+                  <h2 className="font-heading text-base font-semibold text-ink">Ask about this file</h2>
                   <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
-                    {ragReady && "Grounded in this run's verified stats"}
-                    {ragBuilding && "Building index—questions available when ready"}
-                    {ragFailed && "Index build failed—questions unavailable"}
+                    {ragReady && "Answers come from this file"}
+                    {ragBuilding && "Getting your file ready for questions"}
+                    {ragFailed && "Questions are not available for this file"}
                   </p>
                 </div>
                 <div className="ml-auto flex flex-shrink-0 items-center gap-1">
                   {messages.length > 0 && (
                     <button
-                      onClick={clearConversation}
+                      onClick={() => setConfirmClear(true)}
                       type="button"
                       disabled={clearing || loading}
                       className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-surface hover:bg-line text-ink-secondary hover:text-ink transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
@@ -317,14 +315,14 @@ export default function DatasetChat({ jobId }) {
               <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
                 {ragFailed && (
                   <div className="rounded-lg border border-danger/30 bg-danger/10 p-4">
-                    <p className="text-xs text-danger font-medium">Dataset indexing failed</p>
-                    <p className="text-xs text-danger/80 mt-1">{rag?.error || "Unable to build search index"}</p>
+                    <p className="text-xs text-danger font-medium">Your file could not be prepared for questions</p>
+                    <p className="text-xs text-ink-secondary mt-1">{rag?.error || "Unable to build search index"}</p>
                   </div>
                 )}
                 {ragBuilding && (
                   <div className="rounded-lg border border-accent/30 bg-accent/10 p-4">
-                    <p className="text-xs text-accent font-medium">Dataset is being indexed</p>
-                    <p className="text-xs text-accent/80 mt-1">You can ask questions once the index is ready</p>
+                    <p className="text-xs text-accent-ink font-medium">Getting your file ready</p>
+                    <p className="text-xs text-ink-secondary mt-1">You can ask questions as soon as this finishes</p>
                   </div>
                 )}
                 {historyLoaded && messages.length === 0 && ragReady && (
@@ -334,7 +332,7 @@ export default function DatasetChat({ jobId }) {
                       <button
                         key={q}
                         onClick={() => send(q)}
-                        className="rounded-(--radius-control) border border-line bg-surface px-3 py-2 text-left text-xs text-ink-secondary transition-colors hover:border-accent hover:text-ink"
+                        className="rounded-control border border-line bg-surface px-3 py-2 text-left text-xs text-ink-secondary transition-colors hover:border-accent hover:text-ink"
                       >
                         {q}
                       </button>
@@ -356,7 +354,7 @@ export default function DatasetChat({ jobId }) {
                       {message.role === "assistant" && message.source === "fallback" && (
                         <p className="mt-2 flex items-center gap-1.5 text-xs font-medium text-warning">
                           <AlertTriangle size={12} className="shrink-0" />
-                          Fallback answer — AI model unavailable
+                          Basic answer: the AI model was not available
                         </p>
                       )}
                       {message.chart?.url && (
@@ -365,7 +363,7 @@ export default function DatasetChat({ jobId }) {
                             src={chartUrl(message.chart.url)}
                             alt={message.chart.name || "Generated chart"}
                             loading="lazy"
-                            className="w-full rounded-(--radius-control) border border-line"
+                            className="w-full rounded-control border border-line"
                           />
                         </a>
                       )}
@@ -387,7 +385,7 @@ export default function DatasetChat({ jobId }) {
                   {ragBuilding && (
                     <div>
                       <div className="flex items-center gap-2">
-                        <Loader2 size={13} className="shrink-0 animate-spin text-accent" />
+                        <Loader2 size={13} className="shrink-0 animate-spin text-accent-ink" />
                         <span className="text-ink-secondary">{ragLabel}</span>
                         {ragPct != null && <span className="ml-auto tabular-nums text-ink-faint">{ragPct}%</span>}
                       </div>
@@ -409,14 +407,14 @@ export default function DatasetChat({ jobId }) {
                   {ragReady && (
                     <p className="flex items-center gap-2 text-success">
                       <CheckCircle2 size={13} className="shrink-0" />
-                      Row-level index ready
-                      {ragIndexedRows > 0 && ` · ${ragIndexedRows.toLocaleString("en-US")} rows indexed`}
+                      Ready
+                      {ragIndexedRows > 0 && ` · ${ragIndexedRows.toLocaleString("en-US")} rows read`}
                     </p>
                   )}
                   {ragFailed && (
                     <p className="flex items-start gap-2 text-danger">
                       <AlertTriangle size={13} className="mt-px shrink-0" />
-                      <span>Indexing failed — {(rag?.error || "unknown error").slice(0, 160)}</span>
+                      <span>Could not prepare the file: {(rag?.error || "unknown error").slice(0, 160)}</span>
                     </p>
                   )}
                 </div>
@@ -438,19 +436,19 @@ export default function DatasetChat({ jobId }) {
                   rows={1}
                   placeholder={
                     ragFailed
-                      ? "Indexing failed—questions unavailable"
+                      ? "Questions are not available"
                       : ragBuilding
-                      ? "Indexing dataset…questions available soon"
-                      : "Ask a question about this dataset…"
+                      ? "Getting ready…"
+                      : "Ask about this file"
                   }
                   aria-label="Your question"
-                  className="max-h-32 min-h-[42px] flex-1 resize-none rounded-(--radius-control) border border-line bg-raised px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-accent disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="max-h-32 min-h-[42px] flex-1 resize-none rounded-control border border-line bg-raised px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-accent disabled:opacity-50 disabled:cursor-not-allowed"
                 />
                 <button
                   onClick={() => send()}
                   disabled={loading || !input.trim() || !ragReady}
                   aria-label="Send question"
-                  className="pressable flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-(--radius-control) bg-accent text-white transition-colors hover:bg-accent-hover disabled:bg-raised disabled:text-ink-faint disabled:cursor-not-allowed"
+                  className="pressable flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-control bg-accent text-white transition-colors hover:bg-accent-hover disabled:bg-raised disabled:text-ink-faint disabled:cursor-not-allowed"
                 >
                   <Send size={16} strokeWidth={1.75} />
                 </button>
@@ -459,6 +457,16 @@ export default function DatasetChat({ jobId }) {
           </>
         )}
       </AnimatePresence>
+
+      <ConfirmDialog
+        open={confirmClear}
+        title="Clear this conversation?"
+        confirmLabel="Clear"
+        onConfirm={clearConversation}
+        onClose={() => setConfirmClear(false)}
+      >
+        Your questions and answers will be removed. The analysis stays.
+      </ConfirmDialog>
     </>
   );
 }

@@ -1,17 +1,53 @@
 import React, { useEffect, useState } from "react";
-import { AlertCircle, CheckCircle, AlertTriangle, RotateCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import { apiUrl, testLlmConnections, fetchApiKeysStatus } from "@/lib/api";
 import { useAuth } from "@/contexts/AuthContext";
+
+const LABELS = {
+  healthy: "Working",
+  not_configured: "Not set up",
+  unreachable: "Not responding",
+  invalid_key: "Key not accepted",
+  unauthorized: "Key not accepted",
+  auth_failed: "Sign-in failed",
+  extension_missing: "Not set up",
+  quota_exceeded: "Out of credit",
+  model_unavailable: "Model not available",
+  unknown: "Not checked yet",
+};
+const label = (status) => LABELS[status] || String(status).replaceAll("_", " ");
+
+const OPENAI_HELP = {
+  not_configured: "Set OPENAI_API_KEY on the server.",
+  unreachable: "OpenAI did not answer. Try again in a few minutes.",
+  invalid_key: "Check the key in your profile.",
+  unauthorized: "Check the key in your profile.",
+  model_unavailable: "This key cannot use the chosen model. Check OPENAI_MODEL on the server.",
+  quota_exceeded: "You can save your own key in your profile.",
+};
+const DATABASE_HELP = {
+  not_configured: "Set DATABASE_URL on the server to ask questions about a file.",
+  extension_missing: "Run CREATE EXTENSION vector; on the database.",
+  unreachable: "Check DATABASE_URL on the server.",
+  auth_failed: "Check DATABASE_URL on the server.",
+};
+
+function tone(status) {
+  if (status === "healthy") return { dot: "bg-success", text: "text-success" };
+  if (status === "unknown" || status === "not_configured") return { dot: "bg-ink-faint", text: "text-ink-muted" };
+  if (status === "unreachable" || status === "model_unavailable") return { dot: "bg-danger", text: "text-danger" };
+  return { dot: "bg-warning", text: "text-warning" };
+}
 
 /**
  * LLM connectivity status (OpenAI for tagging, narrative, chat and embeddings)
  * plus the RAG database (Postgres+pgvector) that dataset-chat depends on.
  *
  * The coloured dots come from the passive /api/health poll, which always
- * reflects the app's SHARED keys. "Test Connections" instead tests whichever
+ * reflects the app's SHARED keys. "Test connections" instead tests whichever
  * key is actually in effect for the signed-in user — their saved key per
  * provider, or the shared default where they haven't saved one. Keys are
- * managed in Profile → API Keys, never typed here.
+ * managed in the profile page, never typed here.
  */
 export default function LLMHealthIndicator() {
   const { user } = useAuth();
@@ -76,172 +112,53 @@ export default function LLMHealthIndicator() {
     return () => { cancelled = true; };
   }, [user]);
 
-  const getStatusColor = (status) => {
-    switch (status) {
-      case "healthy":
-        return "bg-green-500";
-      case "not_configured":
-        return "bg-gray-400";
-      case "unreachable":
-      case "model_unavailable":
-        return "bg-red-500";
-      case "invalid_key":
-      case "unauthorized":
-      case "auth_failed":
-      case "extension_missing":
-      case "quota_exceeded":
-        return "bg-orange-500";
-      default:
-        return "bg-gray-300";
-    }
-  };
-
-  const getStatusIcon = (status) => {
-    switch (status) {
-      case "healthy":
-        return <CheckCircle className="h-4 w-4 text-green-600" />;
-      case "unreachable":
-      case "invalid_key":
-      case "unauthorized":
-      case "auth_failed":
-      case "model_unavailable":
-        return <AlertCircle className="h-4 w-4 text-red-600" />;
-      case "extension_missing":
-      case "quota_exceeded":
-        return <AlertTriangle className="h-4 w-4 text-orange-600" />;
-      case "not_configured":
-        return <AlertTriangle className="h-4 w-4 text-gray-600" />;
-      default:
-        return <AlertTriangle className="h-4 w-4 text-gray-600" />;
-    }
-  };
-
-  const getStatusLabel = (status) => {
-    const labels = {
-      healthy: "Connected",
-      not_configured: "Not configured",
-      unreachable: "Unreachable",
-      invalid_key: "Invalid key",
-      unauthorized: "Unauthorized",
-      auth_failed: "Auth failed",
-      extension_missing: "pgvector extension missing",
-      quota_exceeded: "Quota exceeded",
-      model_unavailable: "Model unavailable",
-      unknown: "Unknown",
-    };
-    return labels[status] || status;
-  };
-
   const openaiStatus = llmStatus.openai || "unknown";
   const dbStatus = ragStatus.database || "unknown";
-
-  const ProviderRow = ({ statusKey, status, label }) => (
-    <div className="flex items-center gap-2">
-      {getStatusIcon(status)}
-      <div className="flex-1">
-        <div className="font-medium text-ink">{label}</div>
-        <div className="text-ink-secondary">
-          {getStatusLabel(status)}
-          {testedOwnKeys && savedProviders[statusKey] && (
-            <span className="ml-1.5 text-[10px] font-medium text-accent">(your key)</span>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  const usingOwnKey = testedOwnKeys && savedProviders.openai;
+  const services = [
+    { name: "Analysis and answers", detail: usingOwnKey ? "OpenAI, your key" : "OpenAI, shared key", status: openaiStatus, help: OPENAI_HELP[openaiStatus] },
+    { name: "Questions about your file", detail: "Database", status: dbStatus, help: DATABASE_HELP[dbStatus] },
+  ];
 
   return (
-    <div className="relative">
+    <div className="relative" onKeyDown={(e) => e.key === "Escape" && setShowTooltip(false)}>
       <button
+        type="button"
         onClick={() => setShowTooltip(!showTooltip)}
-        className="relative flex items-center gap-2 rounded-lg bg-raised px-3 py-1.5 text-xs hover:bg-canvas transition-colors"
-        title="LLM API Status"
+        aria-expanded={showTooltip}
+        className="flex h-10 items-center gap-2 rounded-control px-3 text-sm text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
       >
-        <span className="text-ink-secondary">LLM Status</span>
-        <div className="flex gap-1">
-          <div className={`h-2 w-2 rounded-full ${getStatusColor(openaiStatus)}`} title={`OpenAI: ${getStatusLabel(openaiStatus)}`} />
-          <div className={`h-2 w-2 rounded-full ${getStatusColor(dbStatus)}`} title={`RAG Database: ${getStatusLabel(dbStatus)}`} />
-        </div>
+        AI status
+        <span className="flex gap-1" aria-hidden="true">
+          {services.map((service) => <span key={service.name} className={`h-2 w-2 rounded-full ${tone(service.status).dot}`} />)}
+        </span>
+        <span className="sr-only">{services.map((s) => `${s.name}: ${label(s.status)}`).join(". ")}</span>
       </button>
 
       {showTooltip && (
-        <div className="absolute right-0 mt-2 w-72 rounded-lg border border-line bg-canvas p-3 shadow-lg z-50">
-          <div className="space-y-3 text-xs">
-            <div className="flex justify-between items-center">
-              <div className="font-semibold text-ink">LLM Connectivity</div>
-              <button onClick={() => setShowTooltip(false)} className="text-ink-muted hover:text-ink">
-                ✕
-              </button>
-            </div>
-
-            <ProviderRow statusKey="openai" status={openaiStatus} label="Analysis, Chat & Embeddings (OpenAI)" />
-
-            <div className="flex items-center gap-2 border-t border-line pt-3">
-              {getStatusIcon(dbStatus)}
-              <div>
-                <div className="font-medium text-ink">RAG Database (Postgres/pgvector)</div>
-                <div className="text-ink-secondary">{getStatusLabel(dbStatus)}</div>
-              </div>
-            </div>
-
-            <p className="text-ink-muted">
-              {user
-                ? "Test Connections checks your saved keys, or the shared default where you haven't set one. Manage keys in Profile → API Keys."
-                : "Dots reflect the app's shared keys. Sign in and save your own keys in Profile to test them here."}
-            </p>
-
-            {lastTestTime && (
-              <div className="text-ink-muted text-xs py-1 border-t border-line">
-                Last tested: {lastTestTime}
-                {testedOwnKeys ? " · your saved keys" : " · shared defaults"}
-              </div>
-            )}
-
-            <button
-              onClick={testConnections}
-              disabled={isTesting}
-              className="w-full flex items-center justify-center gap-2 rounded bg-accent text-white py-2 px-3 hover:opacity-90 disabled:opacity-50 transition-opacity"
-            >
-              <RotateCw className={`h-3 w-3 ${isTesting ? "animate-spin" : ""}`} />
-              {isTesting ? "Testing..." : "Test Connections"}
-            </button>
-
-            {openaiStatus === "not_configured" && (
-              <div className="rounded bg-orange-50 p-2 text-orange-800">
-                ⚠️ Set OPENAI_API_KEY in backend/.env
-              </div>
-            )}
-            {openaiStatus === "unreachable" && (
-              <div className="rounded bg-red-50 p-2 text-red-800">
-                ❌ API unreachable. Check network and credentials.
-              </div>
-            )}
-            {openaiStatus === "model_unavailable" && (
-              <div className="rounded bg-red-50 p-2 text-red-800">
-                ❌ The configured OpenAI model isn't available to this key. Check OPENAI_MODEL in backend/.env.
-              </div>
-            )}
-            {openaiStatus === "quota_exceeded" && (
-              <div className="rounded bg-orange-50 p-2 text-orange-800">
-                ⚠️ API quota exhausted. Check plan/billing, or save your own key in Profile → API Keys.
-              </div>
-            )}
-            {dbStatus === "not_configured" && (
-              <div className="rounded bg-orange-50 p-2 text-orange-800">
-                ⚠️ Set DATABASE_URL to enable detailed RAG dataset chat.
-              </div>
-            )}
-            {dbStatus === "extension_missing" && (
-              <div className="rounded bg-orange-50 p-2 text-orange-800">
-                ⚠️ Run <code>CREATE EXTENSION vector;</code> on the database.
-              </div>
-            )}
-            {(dbStatus === "unreachable" || dbStatus === "auth_failed") && (
-              <div className="rounded bg-red-50 p-2 text-red-800">
-                ❌ RAG database unreachable. Check DATABASE_URL and credentials.
-              </div>
-            )}
-          </div>
+        <div className="fixed inset-x-4 top-[4.5rem] z-50 rounded-panel border border-line-strong bg-surface p-4 text-sm shadow-lg shadow-black/20 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80">
+          <ul className="divide-y divide-line">
+            {services.map((service) => (
+              <li key={service.name} className="py-3 first:pt-0">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium text-ink">{service.name}</span>
+                  <span className={`shrink-0 font-medium ${tone(service.status).text}`}>{label(service.status)}</span>
+                </div>
+                <p className="text-ink-muted">{service.detail}</p>
+                {service.help && <p className="mt-1 text-ink-secondary">{service.help}</p>}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            onClick={testConnections}
+            disabled={isTesting}
+            className="mt-1 flex h-10 w-full items-center justify-center gap-2 rounded-control border border-line-strong font-medium text-ink transition-colors hover:bg-raised disabled:opacity-60"
+          >
+            <RotateCw size={15} aria-hidden="true" className={isTesting ? "animate-spin" : ""} />
+            {isTesting ? "Testing…" : "Test connections"}
+          </button>
+          {lastTestTime && <p className="mt-2 text-ink-muted">Last tested at {lastTestTime}</p>}
         </div>
       )}
     </div>

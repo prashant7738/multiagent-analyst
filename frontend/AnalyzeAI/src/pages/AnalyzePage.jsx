@@ -1,13 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import { AlertCircle, ArrowLeft, RotateCcw, Upload, Download, CheckCircle2, FileBarChart2, Ban } from "lucide-react";
+import { AlertCircle, ArrowLeft, Ban, FileBarChart2, RotateCcw } from "lucide-react";
 import AppLayout from "@/layouts/AppLayout";
 import Dropzone from "@/components/Dropzone";
 import RunSettings from "@/components/RunSettings";
 import PipelineTimeline, { PENDING, RUNNING, DONE, ERROR } from "@/components/PipelineTimeline";
 import ReportDashboard from "@/components/ReportDashboard";
-import DownloadReportModal from "@/components/DownloadReportModal";
+import ReportDownload from "@/components/ReportDownload";
+import Button from "@/components/ui/button";
 import DatasetChat from "@/components/DatasetChat";
 import { analyzeCsv, subscribeToJobStream, fetchJob, fetchJobResult, cancelJob } from "@/lib/api";
 
@@ -15,12 +15,12 @@ const AGENTS = [
   {
     id: 1,
     name: "Structural profiler",
-    plain: "Reads the file and records dimensions, missing values, and duplicates.",
+    plain: "Reads the file and counts rows, columns, blanks and repeated lines.",
   },
   {
     id: 2,
     name: "Semantic tagging",
-    plain: "Decides what each column means — currency, date, identifier, category.",
+    plain: "Decides what each column means, such as an amount, a date or a product name.",
   },
   {
     id: 3,
@@ -30,7 +30,7 @@ const AGENTS = [
   {
     id: 4,
     name: "Statistics & visualization",
-    plain: "Computes stats, correlations, and trends; draws the charts.",
+    plain: "Works out totals, best sellers and trends, and draws the charts.",
   },
   {
     id: 5,
@@ -46,8 +46,9 @@ const AGENTS = [
 
 const DEFAULT_RUN_CONFIG = {
   preprocessingProfile: "balanced",
-  currencyMaxAbsValue: "1000000000",
-  reconciliationAbsTol: "1.0",
+  // Blank means "use the limit that belongs to the chosen profile".
+  currencyMaxAbsValue: "",
+  reconciliationAbsTol: "",
 };
 
 const toNumberOrNull = (value) => {
@@ -88,7 +89,6 @@ export default function AnalyzePage() {
   const [jobId, setJobId] = useState(null);
   const [result, setResult] = useState(null);
   const [errorMessage, setErrorMessage] = useState(null);
-  const [showDownloadModal, setShowDownloadModal] = useState(false);
   const [cancelling, setCancelling] = useState(false);
 
   const eventSourceRef = useRef(null);
@@ -104,6 +104,9 @@ export default function AnalyzePage() {
   };
 
   useEffect(() => () => closeStream(), []);
+
+  // Each phase is a new screen, so start it from the top.
+  useEffect(() => { window.scrollTo(0, 0); }, [phase]);
 
   useEffect(() => {
     if (!routeJobId) return;
@@ -239,20 +242,20 @@ export default function AnalyzePage() {
       } else if (data.status === "completed") {
         const started = agentStartRef.current[agentId];
         const duration = started ? ((Date.now() - started) / 1000).toFixed(1) : null;
-        markAgent(agentId, { status: DONE, duration, summary: data.message || null });
+        markAgent(agentId, { status: DONE, duration });
       }
       return;
     }
     if (name === "charts_generated") {
-      markAgent(4, { summary: `${data.detail?.count ?? 0} chart(s) generated` });
+      markAgent(4, { summary: `Charts made: ${data.detail?.count ?? 0}` });
       return;
     }
     if (name === "validation_passed") {
-      markAgent(5, { summary: `Confidence ${data.detail?.score ?? "?"} · validation passed` });
+      markAgent(5, { summary: `Checks passed, ${data.detail?.score ?? "?"} out of 100` });
       return;
     }
     if (name === "validation_failed") {
-      markAgent(5, { status: ERROR, summary: "Validation failed — see report for details" });
+      markAgent(5, { status: ERROR, summary: "A check did not pass, so no report will be made" });
       return;
     }
     if (name === "report_generated") {
@@ -343,303 +346,101 @@ export default function AnalyzePage() {
   /* ── UPLOAD ─────────────────────────────────────────────────────────────*/
   if (phase === "upload" && !routeJobId && !historyLoading) {
     return (
-      <AppLayout size="wide" className="flex flex-col py-6!">
-        {/* Compact Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4 }}
-          className="mb-6"
-        >
-          <div className="flex items-baseline gap-2 mb-2">
-            <h1 className="text-3xl font-serif font-bold">CSV Analysis</h1>
-            <span className="text-xs uppercase tracking-widest text-amber-700 dark:text-amber-600 font-mono">
-              Single-page workflow
-            </span>
-          </div>
-          <p className="text-sm text-neutral-600 dark:text-neutral-400">
-            Six agents: structure, semantics, cleaning, statistics, validation, insights.
-          </p>
-        </motion.div>
-
-        {/* Main Stack - Vertical Layout */}
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.05 }}
-          className="flex flex-col gap-6 flex-1"
-        >
-          {/* Dropzone */}
+      <AppLayout size="content">
+        <h1 className="text-3xl font-bold">New analysis</h1>
+        <p className="mt-2 text-ink-secondary">
+          Upload your sales as a CSV file with a date and an amount on each line.
+        </p>
+        <div className="mt-8 flex flex-col gap-4">
           <Dropzone file={file} onFile={setFile} onClear={() => setFile(null)} />
-
-          {/* File Preview - Compact */}
-          <AnimatePresence>
-            {file && (
-              <motion.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                className="border border-neutral-200 dark:border-neutral-800 p-3 rounded-sm"
-              >
-                <div className="flex items-center justify-between">
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-xs text-amber-700 dark:text-amber-600 uppercase tracking-widest font-mono mb-0.5">
-                      Ready
-                    </p>
-                    <p className="text-sm font-medium truncate">{file.name}</p>
-                  </div>
-                  <CheckCircle2 className="w-4 h-4 text-green-600 dark:text-green-400 shrink-0 ml-2" />
-                </div>
-                <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-1">
-                  {(file.size / 1024 / 1024).toFixed(2)} MB
-                </p>
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          {/* Settings - Horizontal */}
-          <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.1 }}
-            className="border border-neutral-200 dark:border-neutral-800 p-6 rounded-sm"
-          >
-            <RunSettings config={runConfig} onChange={setRunConfig} />
-          </motion.div>
-
-          {/* Run Button */}
-          <motion.button
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={runPipeline}
-            disabled={!file}
-            className="py-2.5 px-4 bg-amber-700 hover:bg-amber-800 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold rounded-sm transition-all flex items-center justify-center gap-2 text-sm shrink-0 w-full sm:w-auto"
-          >
-            <Upload className="w-4 h-4" />
-            Analyze
-          </motion.button>
-        </motion.div>
+          <RunSettings config={runConfig} onChange={setRunConfig} />
+          <Button size="lg" onClick={runPipeline} disabled={!file} className="mt-2">
+            {file ? "Analyze this file" : "Choose a file to start"}
+          </Button>
+        </div>
       </AppLayout>
     );
   }
+
+  const fileName = loadedJobName || file?.name;
 
   /* ── RUNNING ────────────────────────────────────────────────────────────*/
   if (phase === "running") {
     return (
-      <AppLayout size="content" className="flex flex-col items-center justify-center py-12">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="w-full text-center"
+      <AppLayout size="content">
+        <h1 className="text-3xl font-bold [overflow-wrap:anywhere]">Analyzing {fileName}</h1>
+        <p className="mt-2 text-ink-secondary">This usually takes 30 to 90 seconds.</p>
+
+        <div
+          role="progressbar" aria-label="Steps complete" aria-valuemin={0} aria-valuemax={AGENTS.length} aria-valuenow={doneCount}
+          className="mt-8 h-1.5 overflow-hidden rounded-full bg-raised"
         >
-          <div className="text-xs uppercase tracking-widest text-amber-700 dark:text-amber-600 mb-4 font-mono">
-            Analyzing {loadedJobName || file?.name}
-          </div>
-          <h2 className="text-4xl font-serif font-bold mb-4">
-            Pipeline running.
-          </h2>
-          <p className="text-ink-secondary">
-            Each agent validates its work before handing off. Typical runtime: 30-90 seconds.
-          </p>
-        </motion.div>
-
-        {/* Progress Bar */}
-        <div className="w-full mt-12">
-          <div className="h-1 bg-neutral-200 dark:bg-neutral-800 rounded-full overflow-hidden mb-4">
-            <motion.div
-              className="h-full bg-linear-to-r from-amber-700 to-amber-600"
-              animate={{ width: `${progressPct}%` }}
-              transition={{ duration: 0.5 }}
-            />
-          </div>
-          <p className="text-xs text-center text-ink-secondary font-mono">
-            {doneCount} of {AGENTS.length} agents complete · {elapsedTotal}s elapsed
-          </p>
+          <div className="h-full bg-accent transition-[width] duration-500 ease-out-quart" style={{ width: `${progressPct}%` }} />
         </div>
+        <p className="tnum mt-2 text-sm text-ink-muted">
+          {doneCount} of {AGENTS.length} steps complete, {elapsedTotal}s so far
+        </p>
 
-        {/* Pipeline Timeline */}
-        <div className="w-full mt-8">
+        <div className="mt-6">
           <PipelineTimeline agents={agentStates} elapsedTotal={elapsedTotal} />
         </div>
 
-        {!analysisReady && (
-          <div className="mt-8 flex flex-col items-center gap-2">
-            <motion.button
-              whileHover={{ y: -1 }}
-              whileTap={{ scale: 0.98 }}
-              onClick={handleCancel}
-              disabled={cancelling}
-              className="inline-flex items-center gap-2 px-4 py-2 border border-line text-ink-secondary hover:text-danger hover:border-danger/50 text-sm font-medium rounded-sm transition-all disabled:opacity-50"
-            >
-              <Ban className="w-4 h-4" />
-              {cancelling ? "Cancelling…" : "Cancel analysis"}
-            </motion.button>
-            {cancelling && (
-              <p className="text-xs text-ink-faint">Stopping after the current step finishes.</p>
-            )}
-          </div>
-        )}
-
-        {analysisReady && (
-          <motion.button
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            whileHover={{ y: -1 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={openAnalysis}
-            className="mt-8 inline-flex items-center gap-2 px-5 py-2.5 bg-accent hover:bg-accent-hover text-white font-semibold rounded-sm transition-all"
-          >
-            <FileBarChart2 className="w-4 h-4" />
-            View Analysis
-          </motion.button>
-        )}
+        <div className="mt-6">
+          {analysisReady ? (
+            <Button size="lg" onClick={openAnalysis}><FileBarChart2 size={18} aria-hidden="true" /> View results</Button>
+          ) : (
+            <Button variant="secondary" onClick={handleCancel} disabled={cancelling}>
+              <Ban size={16} aria-hidden="true" /> {cancelling ? "Cancelling…" : "Cancel analysis"}
+            </Button>
+          )}
+          {cancelling && <p role="status" className="mt-2 text-sm text-ink-muted">Stopping after the current step finishes.</p>}
+          {errorMessage && <p role="alert" className="mt-2 text-sm text-danger">{errorMessage}</p>}
+        </div>
       </AppLayout>
     );
   }
 
-  /* ── CANCELLED ──────────────────────────────────────────────────────────*/
-  if (phase === "cancelled") {
+  /* ── CANCELLED / ERROR ──────────────────────────────────────────────────*/
+  if (phase === "cancelled" || phase === "error") {
+    const failed = phase === "error";
+    const Icon = failed ? AlertCircle : Ban;
     return (
-      <AppLayout size="content" className="flex items-center justify-center py-12">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="border border-line bg-surface p-8 rounded-sm w-full"
-        >
-          <div className="flex gap-4">
-            <Ban className="w-6 h-6 text-ink-muted shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <h2 className="text-xl font-serif font-bold text-ink mb-2">Analysis cancelled</h2>
-              <p className="text-ink-secondary text-sm mb-6">
-                You stopped this run{loadedJobName || file?.name ? ` of ${loadedJobName || file?.name}` : ""}.
-                No report was generated. You can start a new analysis whenever you're ready.
-              </p>
-              <motion.button
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={reset}
-                className="px-6 py-2 bg-accent hover:bg-accent-hover text-white font-medium rounded-sm transition-all flex items-center gap-2 text-sm"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Start over
-              </motion.button>
-            </div>
-          </div>
-        </motion.div>
-      </AppLayout>
-    );
-  }
-
-  /* ── ERROR ──────────────────────────────────────────────────────────────*/
-  if (phase === "error") {
-    return (
-      <AppLayout size="content" className="flex items-center justify-center py-12">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 p-8 rounded-sm w-full"
-        >
-          <div className="flex gap-4">
-            <AlertCircle className="w-6 h-6 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
-            <div className="flex-1">
-              <h2 className="text-xl font-serif font-bold text-red-700 dark:text-red-300 mb-2">
-                Analysis failed
-              </h2>
-              <p className="text-red-700 dark:text-red-400 text-sm mb-6">
-                {String(errorMessage).replace(/^Agent\s?\d:\s*/, "")}
-              </p>
-
-              <motion.button
-                whileHover={{ y: -1 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={reset}
-                className="px-6 py-2 bg-red-700 hover:bg-red-800 text-white font-medium rounded-sm transition-all flex items-center gap-2 text-sm"
-              >
-                <RotateCcw className="w-4 h-4" />
-                Try Again
-              </motion.button>
-            </div>
-          </div>
-        </motion.div>
+      <AppLayout size="content">
+        <Icon size={28} aria-hidden="true" className={failed ? "text-danger" : "text-ink-muted"} />
+        <h1 className="mt-4 text-3xl font-bold">{failed ? "The analysis did not finish" : "Analysis cancelled"}</h1>
+        <p role={failed ? "alert" : undefined} className="mt-2 text-ink-secondary [overflow-wrap:anywhere]">
+          {failed
+            ? String(errorMessage).replace(/^Agent\s?\d:\s*/, "")
+            : `You stopped this run${fileName ? ` of ${fileName}` : ""}, so no report was made.`}
+        </p>
+        <Button onClick={reset} className="mt-6"><RotateCcw size={16} aria-hidden="true" /> Start a new analysis</Button>
       </AppLayout>
     );
   }
 
   /* ── DONE ───────────────────────────────────────────────────────────────*/
-  if (phase === "done") {
+  if (phase === "done" && result) {
     return (
-      <AppLayout size="wide">
-        {/* Back Button */}
-        <motion.button
-          whileHover={{ x: -2 }}
-          whileTap={{ scale: 0.95 }}
-          onClick={reset}
-          className="flex items-center gap-2 text-sm font-medium text-amber-700 dark:text-amber-600 hover:text-amber-800 dark:hover:text-amber-500 transition-colors mb-8"
+      <AppLayout>
+        <button
+          type="button" onClick={reset}
+          className="inline-flex items-center gap-2 text-sm font-medium text-accent-ink underline-offset-4 hover:underline"
         >
-          <ArrowLeft className="w-4 h-4" />
-          Back to upload
-        </motion.button>
-
-        {/* Results */}
-        {result ? (
-          <>
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mb-12"
-            >
-              <div className="text-xs uppercase tracking-widest text-amber-700 dark:text-amber-600 mb-4 font-mono">
-                Analysis Complete
-              </div>
-              <h1 className="text-4xl font-serif font-bold mb-6">
-                {loadedJobName || file?.name}
-              </h1>
-
-              <motion.button
-                whileHover={{ y: -2 }}
-                whileTap={{ scale: 0.98 }}
-                onClick={() => setShowDownloadModal(true)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 bg-accent hover:bg-accent-hover font-semibold rounded-sm transition-all text-white"
-              >
-                <Download className="w-4 h-4" />
-                Download Report
-              </motion.button>
-            </motion.div>
-
-            {/* Dashboard */}
-            <ReportDashboard reportData={result} />
-
-            {/* Chat */}
-            {DatasetChat && <DatasetChat jobId={jobId} />}
-          </>
-        ) : (
-          <div className="text-center py-12">
-            <p className="text-ink-secondary">Loading results…</p>
-          </div>
-        )}
-
-        {/* Download Modal */}
-        <DownloadReportModal
-          isOpen={showDownloadModal}
-          onClose={() => setShowDownloadModal(false)}
-          reportData={result}
-          jobId={jobId}
-        />
-      </AppLayout>
-    );
-  }
-
-  /* ── LOADING HISTORY ────────────────────────────────────────────────────*/
-  if (historyLoading) {
-    return (
-      <AppLayout size="wide">
-        <div className="flex items-center justify-center py-12">
-          <p className="text-ink-secondary">Loading analysis…</p>
+          <ArrowLeft size={16} aria-hidden="true" /> New analysis
+        </button>
+        <div className="mb-8 mt-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+          <h1 className="min-w-0 text-3xl font-bold [overflow-wrap:anywhere]">{fileName}</h1>
+          {result.report?.available && <ReportDownload jobId={jobId} />}
         </div>
+        <ReportDashboard reportData={result} />
+        <DatasetChat jobId={jobId} />
       </AppLayout>
     );
   }
 
-  return null;
+  return (
+    <AppLayout>
+      <p role="status" className="py-12 text-center text-ink-secondary">Loading analysis…</p>
+    </AppLayout>
+  );
 }

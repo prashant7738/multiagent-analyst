@@ -42,18 +42,18 @@ export default function PipelineTimeline({ agents, elapsedTotal }) {
                 <div className="flex items-baseline justify-between gap-3">
                   <h3
                     className={cn(
-                      "font-heading text-sm font-semibold",
+                      "font-heading text-base font-semibold",
                       pending ? "text-ink-faint" : "text-ink"
                     )}
                   >
                     {agent.name}
                   </h3>
-                  <span className="tnum shrink-0 text-xs text-ink-faint">
+                  <span className="tnum shrink-0 text-sm text-ink-muted">
                     {agent.duration != null ? `${agent.duration}s` : running ? `${elapsedTotal}s elapsed` : ""}
                   </span>
                 </div>
 
-                <p className={cn("mt-0.5 text-xs leading-relaxed", pending ? "text-ink-faint" : "text-ink-muted")}>
+                <p className={cn("mt-0.5 text-sm", pending ? "text-ink-faint" : "text-ink-muted")}>
                   {agent.plain}
                 </p>
 
@@ -61,7 +61,7 @@ export default function PipelineTimeline({ agents, elapsedTotal }) {
                 {agent.summary && (
                   <p
                     className={cn(
-                      "tnum mt-1.5 text-xs leading-relaxed",
+                      "tnum mt-1 text-sm",
                       error ? "text-danger" : "text-accent-ink"
                     )}
                   >
@@ -75,16 +75,8 @@ export default function PipelineTimeline({ agents, elapsedTotal }) {
                 )}
               </div>
 
-              <span
-              className={cn(
-                "shrink-0 rounded-full px-2 py-0.5 text-xs font-medium uppercase tracking-wide",
-                done && "bg-success-subtle text-success",
-                error && "bg-danger-subtle text-danger",
-                running && "bg-accent-subtle text-accent-ink",
-                pending && "bg-raised text-ink-faint"
-              )}
-            >
-                {running ? "working" : agent.status === ERROR ? "failed" : agent.status}
+              <span className="sr-only">
+                {running ? "Working" : error ? "Failed" : done ? "Done" : "Waiting"}
               </span>
             </div>
           </li>

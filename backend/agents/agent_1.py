@@ -1,6 +1,7 @@
 # agents/agent_1  -- --- ----structural_profiler.py
 import os
 import json
+import math
 
 import numpy as np
 import pandas as pd
@@ -43,6 +44,8 @@ def _analyze_column_distribution(series: pd.Series) -> dict:
     s = s.astype(float)  # nullable columns answer NA, not NaN, when there are too few rows
     skewness = float(s.skew())
     excess_kurtosis = float(s.kurt())  # Fisher's definition (0 for normal)
+    if not math.isfinite(skewness):  # a column that never varies has no skew
+        return {"skewness": 0.0, "distribution_type": "symmetric", "is_normal_distribution": False}
 
     is_normal = bool(abs(skewness) <= 0.5 and abs(excess_kurtosis) <= 1.0)
 

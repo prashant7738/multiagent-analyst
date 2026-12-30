@@ -60,6 +60,7 @@ ALLOWED_CHART_TYPES = {"bar", "line", "histogram", "box", "scatter"}
 ALLOWED_QUERY_OPERATIONS = {"count", "sum", "mean", "median", "min", "max", "nunique", "missing"}
 ALLOWED_QUERY_FILTER_OPS = {"==", "!=", ">", ">=", "<", "<=", "contains"}
 MAX_QUERY_FILTERS = 5
+MAX_QUERIES_PER_QUESTION = 3
 MAX_QUERY_GROUP_RESULTS = 20
 
 
@@ -183,6 +184,10 @@ Example - question: "How many orders in the Electronics category had a discount 
   }
 }
 
+A question can have several parts. Answer ALL of them. If more than one part needs an exact \
+number, put one query per part in "data_queries" (at most 3) and leave "data_query" null. A part \
+the facts already answer needs no query.
+
 Rules:
 - Use ONLY the numbers, column names, and facts present in the retrieved documents (or a \
 requested data_query result). Never invent a number, column, or record that isn't there.
@@ -212,25 +217,33 @@ Return ONLY a JSON object with exactly these keys:
     "column": "column name to aggregate (required for everything except a plain count); for 'missing' this is the column whose blank/NaN rows are counted",
     "filters": [{"column": "column name", "op": "==" | "!=" | ">" | ">=" | "<" | "<=" | "contains", "value": "..."}],
     "group_by": "column name for a per-group breakdown, or null for a single overall number"
-  } or null
+  } or null,
+  "data_queries": [objects shaped like data_query] or null
 }
 """
+
+
+# Most facts are one short sentence; the column list, the sales figures and the
+# per-column value counts are the useful-when-long exceptions.
+_FACT_CHAR_BUDGET = {"columns_overview": 1600, "sales": 1200, "category_distribution": 700}
+
+
+def _compact_facts(retrieved: dict[str, Any]) -> list[dict[str, Any]]:
+    """Retrieved facts trimmed for a prompt. Every prompt must use the same trimming,
+    or the final answer can miss a fact the first pass saw."""
+    return [
+        {"type": doc.get("doc_type"),
+         "text": _truncate_text(doc.get("doc_text"), _FACT_CHAR_BUDGET.get(doc.get("doc_type"), 320))}
+        for doc in (retrieved.get("facts") or [])
+        if doc.get("doc_text")
+    ]
 
 
 def _build_rag_user_content(retrieved: dict[str, Any], question: str, history: list[dict[str, str]]) -> str:
     import json
 
-    facts = retrieved.get("facts") or []
     rows = retrieved.get("rows") or []
-    # Most facts are one short sentence; the column list and per-column value
-    # counts are the useful-when-long exceptions the data-query engine relies on.
-    _fact_budget = {"columns_overview": 1600, "sales": 1200, "category_distribution": 700}
-    compact_facts = [
-        {"type": doc.get("doc_type"),
-         "text": _truncate_text(doc.get("doc_text"), _fact_budget.get(doc.get("doc_type"), 320))}
-        for doc in facts
-        if doc.get("doc_text")
-    ]
+    compact_facts = _compact_facts(retrieved)
     compact_rows = [
         {"row_index": doc.get("row_index"), "text": _truncate_text(doc.get("doc_text"), MAX_LLM_ROW_TEXT_CHARS)}
         for doc in rows
@@ -727,6 +740,10 @@ FULL dataset (not a sample). Write a short, conversational final answer using ON
 result plus the other retrieved facts already provided - do not invent, recompute, or \
 second-guess any number.
 
+Answer EVERY part of the question. Use the retrieved facts for parts the computed result does not \
+cover, and only say something is unavailable if neither has it. When several queries were run, \
+the computed result is a list with one entry per query; an entry with "error" could not be computed.
+
 If "group_by" is set, "result" is a dict of {group value: aggregated value}, sorted highest \
 first. When "truncated" is true it holds only "groups_shown" of "groups_total" groups - say \
 explicitly that it's the top N of M. If "operation" is "missing", the numbers are counts of \
@@ -739,18 +756,14 @@ Return ONLY a JSON object with exactly this key:
 
 def _call_llm_for_query_answer(
     question: str,
-    computed_result: dict[str, Any],
+    computed_result: dict[str, Any] | list[dict[str, Any]],
     retrieved: dict[str, Any],
     history: list[dict[str, str]],
 ) -> dict[str, Any]:
     """Ask the OpenAI model to phrase the final answer now that the exact number is known."""
     import json
 
-    compact_facts = [
-        {"type": doc.get("doc_type"), "text": _truncate_text(doc.get("doc_text"), 320)}
-        for doc in (retrieved.get("facts") or [])
-        if doc.get("doc_text")
-    ]
+    compact_facts = _compact_facts(retrieved)
     compact_history = [
         {"role": turn.get("role"), "content": _truncate_text(turn.get("content"), 400)}
         for turn in history[-4:]
@@ -786,33 +799,51 @@ def _apply_data_query(
     or both LLM providers failing on the rephrasing call all fall back to leaving the
     first-pass answer in place (with a short explanatory note) rather than raising.
     """
-    if not (llm_out.get("needs_data_query") and llm_out.get("data_query")):
+    queries = _requested_queries(llm_out)
+    if not queries:
         return answer, source
 
     state = job.state or {}
     schema_blueprint = state.get("schema_blueprint", {}) or {}
-    ok, result_or_reason = run_data_query(job, schema_blueprint, llm_out["data_query"])
-    if not ok:
-        return answer + f"\n\n(I couldn't compute that precisely — {result_or_reason}.)", source
+    outcomes = [run_data_query(job, schema_blueprint, query) for query in queries]
+    computed = [out for ok, out in outcomes if ok]
+    if not computed:
+        return answer + f"\n\n(I couldn't compute that precisely — {outcomes[0][1]}.)", source
 
+    if len(outcomes) == 1:
+        prompt_result: Any = computed[0]
+    else:
+        prompt_result = [out if ok else {"error": out, "query": json_safe(query)}
+                         for query, (ok, out) in zip(queries, outcomes)]
     try:
-        phrased = _call_llm_for_query_answer(question, result_or_reason, retrieved, history)
+        phrased = _call_llm_for_query_answer(question, prompt_result, retrieved, history)
         new_answer = phrased.get("answer")
         if new_answer:
             return new_answer, phrased.get("source", source)
     except Exception as exc:  # noqa: BLE001 — never hard-fail on the rephrasing call
         print(f"[Chat] Data query computed but rephrasing failed, using raw result: {exc}")
 
+    return answer + "".join(_raw_result_note(out) for out in computed), source
+
+
+def _requested_queries(llm_out: dict[str, Any]) -> list[dict[str, Any]]:
+    """The queries the model asked for, from either the single or the list field."""
+    if not llm_out.get("needs_data_query"):
+        return []
+    listed = llm_out.get("data_queries")
+    requested = listed if isinstance(listed, list) and listed else [llm_out.get("data_query")]
+    return [q for q in requested if isinstance(q, dict) and q][:MAX_QUERIES_PER_QUESTION]
+
+
+def _raw_result_note(computed: dict[str, Any]) -> str:
+    """Plain wording of a computed result, for when the model cannot phrase it."""
     note = (
-        f"\n\n(Computed result: {result_or_reason.get('result')!r}, "
-        f"from {result_or_reason.get('matched_rows')} matching row(s)."
+        f"\n\n(Computed result: {computed.get('result')!r}, "
+        f"from {computed.get('matched_rows')} matching row(s)."
     )
-    if result_or_reason.get("truncated"):
-        note += (
-            f" Showing the top {result_or_reason.get('groups_shown')} of "
-            f"{result_or_reason.get('groups_total')} groups."
-        )
-    return answer + note + ")", source
+    if computed.get("truncated"):
+        note += f" Showing the top {computed.get('groups_shown')} of {computed.get('groups_total')} groups."
+    return note + ")"
 
 
 # ─────────────────────────────────────────────────────────────────────────────

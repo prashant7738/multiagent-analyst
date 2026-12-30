@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  */
 const buttonVariants = cva(
   cn(
-    "pressable inline-flex items-center justify-center rounded-(--radius-control) font-medium",
+    "pressable inline-flex items-center justify-center rounded-control font-medium",
     "transition-colors duration-150 cursor-pointer select-none",
     "disabled:cursor-not-allowed disabled:pointer-events-none"
   ),
@@ -18,11 +18,11 @@ const buttonVariants = cva(
     variants: {
       variant: {
         primary:
-          "bg-accent text-white hover:bg-accent-hover disabled:bg-raised disabled:text-ink-faint",
+          "bg-accent text-white hover:bg-accent-hover disabled:bg-raised disabled:text-ink-muted",
         secondary:
           "border border-line-strong text-ink hover:border-ink-muted disabled:text-ink-faint",
         ghost: "text-ink-secondary hover:text-ink hover:bg-raised",
-        danger: "bg-danger text-white hover:opacity-90",
+        danger: "border border-danger text-danger hover:bg-danger-subtle disabled:opacity-60",
       },
       size: {
         sm: "h-8 px-3 text-xs gap-1.5",

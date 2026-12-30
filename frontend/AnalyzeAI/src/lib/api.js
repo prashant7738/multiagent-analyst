@@ -10,6 +10,9 @@ const configuredApiBase =
   "http://localhost:8000";
 const API_BASE = configuredApiBase.replace(/\/$/, "");
 
+/** Largest upload the server accepts (API_MAX_UPLOAD_MB in backend/api/config.py). */
+export const MAX_UPLOAD_MB = 50;
+
 /** Prefix a backend-relative path (e.g. "/api/analyze/x/stream") with the API base. */
 export function apiUrl(path) {
   if (!path) return path;
@@ -28,7 +31,7 @@ export function chartUrl(pathOrUrl) {
 export async function fetchReportBlob(jobId, format = "html") {
   const res = await authedFetch(`/api/report/${jobId}?format=${format}`);
   if (!res.ok) {
-    throw new Error(`Failed to download ${format.toUpperCase()} report: ${res.statusText}`);
+    await parseJsonOrThrow(res); // throws with the server's own explanation
   }
   return res.blob();
 }
@@ -39,7 +42,9 @@ export async function saveReport(jobId, format = "html") {
   const url = window.URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `insight_report_${String(jobId).slice(0, 8)}.${format === "pdf" ? "pdf" : "html"}`;
+  // The server sends HTML when a PDF cannot be made, so name the file by what arrived.
+  const extension = blob.type.includes("pdf") ? "pdf" : "html";
+  link.download = `insight_report_${String(jobId).slice(0, 8)}.${extension}`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

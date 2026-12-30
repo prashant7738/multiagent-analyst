@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "@fontsource-variable/space-grotesk";
 @import "@fontsource-variable/dm-sans";
-@import "./styles/globals.css";
 
 /* Configure Tailwind to use 'dark' class for dark mode selector */
 @config "../tailwind.config.ts";
@@ -92,12 +91,12 @@
   --line-strong: oklch(1 0 0 / 16%);
   --ink: oklch(0.96 0.002 260);
   --ink-secondary: oklch(0.78 0.004 260);
-  --ink-muted: oklch(0.62 0.005 260);
-  --ink-faint: oklch(0.47 0.005 260);
-  --accent: oklch(0.59 0.18 45);           /* burnt sienna/amber — single accent; AA vs white */
-  --accent-hover: oklch(0.53 0.19 40);     /* hover lifts toward darker amber  */
-  --accent-subtle: oklch(0.62 0.18 45 / 12%);
-  --accent-ink: oklch(0.95 0.06 45);       /* accent-tinted text on dark  */
+  --ink-muted: oklch(0.7 0.006 260);
+  --ink-faint: oklch(0.63 0.006 260);
+  --accent: oklch(0.54 0.17 256);          /* single accent; AA under white text */
+  --accent-hover: oklch(0.48 0.17 256);
+  --accent-subtle: oklch(0.62 0.16 256 / 14%);
+  --accent-ink: oklch(0.79 0.1 252);       /* accent-tinted text on dark  */
   --success: oklch(0.72 0.15 163);
   --success-subtle: oklch(0.72 0.15 163 / 12%);
   --warning: oklch(0.8 0.13 85);
@@ -117,17 +116,17 @@ html.theme-light {
   --line-strong: oklch(0.24 0.01 260 / 20%);
   --ink: oklch(0.22 0.01 260);
   --ink-secondary: oklch(0.38 0.01 260);
-  --ink-muted: oklch(0.52 0.01 260);
-  --ink-faint: oklch(0.64 0.008 260);
-  --accent: oklch(0.59 0.18 45);
-  --accent-hover: oklch(0.53 0.19 40);
-  --accent-subtle: oklch(0.55 0.17 255 / 9%);
-  --accent-ink: oklch(0.48 0.16 255);
-  --success: oklch(0.55 0.14 158);
+  --ink-muted: oklch(0.46 0.01 260);
+  --ink-faint: oklch(0.52 0.01 260);
+  --accent: oklch(0.5 0.17 256);
+  --accent-hover: oklch(0.43 0.16 256);
+  --accent-subtle: oklch(0.5 0.17 256 / 9%);
+  --accent-ink: oklch(0.45 0.16 256);
+  --success: oklch(0.47 0.12 158);
   --success-subtle: oklch(0.55 0.14 158 / 10%);
-  --warning: oklch(0.62 0.14 70);
+  --warning: oklch(0.49 0.11 70);
   --warning-subtle: oklch(0.62 0.14 70 / 12%);
-  --danger: oklch(0.55 0.2 27);
+  --danger: oklch(0.51 0.19 27);
   --danger-subtle: oklch(0.55 0.2 27 / 8%);
 
   color-scheme: light;
@@ -178,6 +177,10 @@ html.theme-light {
     cursor: not-allowed;
   }
 
+  input, textarea {
+    caret-color: var(--accent-ink);
+  }
+
   /* Tabular numbers wherever data is compared */
   .tnum {
     font-variant-numeric: tabular-nums;
@@ -211,40 +214,6 @@ html.theme-light {
   }
 }
 
-/* ── Semantic Color Utility Classes ────────────────────────────────────────*/
-.bg-canvas { background-color: var(--canvas) !important; }
-.bg-surface { background-color: var(--surface) !important; }
-.bg-raised { background-color: var(--raised) !important; }
-
-.text-ink { color: var(--ink) !important; }
-.text-ink-secondary { color: var(--ink-secondary) !important; }
-.text-ink-muted { color: var(--ink-muted) !important; }
-.text-ink-faint { color: var(--ink-faint) !important; }
-
-.text-accent { color: var(--accent) !important; }
-.text-accent:hover { color: var(--accent-hover) !important; }
-.bg-accent { background-color: var(--accent) !important; }
-.bg-accent:hover { background-color: var(--accent-hover) !important; }
-.bg-accent-subtle { background-color: var(--accent-subtle) !important; }
-
-.text-success { color: var(--success) !important; }
-.bg-success-subtle { background-color: var(--success-subtle) !important; }
-
-.text-warning { color: var(--warning) !important; }
-.bg-warning-subtle { background-color: var(--warning-subtle) !important; }
-
-.text-danger { color: var(--danger) !important; }
-.bg-danger-subtle { background-color: var(--danger-subtle) !important; }
-
-.border-line { border-color: var(--line) !important; }
-.border-line-strong { border-color: var(--line-strong) !important; }
-
-.placeholder-ink-muted::placeholder { color: var(--ink-muted) !important; }
-
-:root .text-black { color: #000000 !important; }
-:root.dark .text-black { color: #ffffff !important; }
-.text-white { color: #ffffff !important; }
-
 /* ── Shared primitives ──────────────────────────────────────────────────────*/
 
 /* Indeterminate pipeline bar — linear, constant motion per easing rules      */
@@ -255,13 +224,8 @@ html.theme-light {
 .pipe-bar::after {
   content: "";
   position: absolute;
+  inset-block: 0;
   animation: pipe-indeterminate 1.6s ease-in-out infinite;
   background: var(--accent);
   border-radius: inherit;
-}
-
-/* Static dot grid used sparingly by AppLayout (no animation)                 */
-.bg-dotgrid {
-  background-image: radial-gradient(var(--line) 1px, transparent 1px);
-  background-size: 28px 28px;
 }

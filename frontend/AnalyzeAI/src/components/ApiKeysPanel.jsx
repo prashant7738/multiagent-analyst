@@ -1,5 +1,4 @@
 import React, { useEffect, useState } from "react";
-import { motion } from "framer-motion";
 import { Eye, EyeOff, CheckCircle2 } from "lucide-react";
 import { fetchApiKeysStatus, saveApiKeys, deleteApiKey } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -8,8 +7,8 @@ const PROVIDERS = [
   {
     field: "openai_api_key",
     provider: "openai",
-    label: "OpenAI API Key",
-    hint: "Used for semantic tagging, report writing and dataset chat. Get one at platform.openai.com/api-keys.",
+    label: "OpenAI key",
+    hint: "You can make one at platform.openai.com/api-keys.",
     placeholder: "sk-...",
   },
 ];
@@ -68,23 +67,23 @@ function ProviderRow({ config, status, onChanged }) {
   };
 
   return (
-    <div className="border border-neutral-200 dark:border-neutral-800 p-6">
+    <div className="rounded-panel border border-line bg-surface p-5">
       <div className="flex items-start justify-between gap-4 mb-1">
-        <label className="block text-xs uppercase tracking-widest text-neutral-600 dark:text-neutral-400 font-mono">
+        <label className="block text-sm font-medium text-ink">
           {config.label}
         </label>
         {status?.configured && (
-          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-green-700 dark:text-green-400 whitespace-nowrap">
+          <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success whitespace-nowrap">
             <CheckCircle2 className="w-3.5 h-3.5" /> Saved ({status.masked})
           </span>
         )}
       </div>
-      <p className="text-xs text-neutral-500 dark:text-neutral-500 mb-4">{config.hint}</p>
+      <p className="text-xs text-ink-muted mb-4">{config.hint}</p>
 
       <div
         role="radiogroup"
         aria-label={`${config.label} source`}
-        className="mb-3 inline-flex overflow-hidden rounded-sm border border-neutral-200 text-xs font-medium dark:border-neutral-800"
+        className="mb-3 inline-flex overflow-hidden rounded-control border border-line text-sm font-medium"
       >
         {[
           { key: "default", label: "Shared default" },
@@ -99,10 +98,10 @@ function ProviderRow({ config, status, onChanged }) {
             onClick={opt.key === "own" ? selectOwn : selectDefault}
             className={cn(
               "px-3 py-1.5 transition-colors disabled:opacity-50",
-              i > 0 && "border-l border-neutral-200 dark:border-neutral-800",
+              i > 0 && "border-l border-line",
               mode === opt.key
-                ? "bg-amber-700 text-white"
-                : "bg-white text-neutral-600 hover:bg-neutral-50 dark:bg-neutral-950 dark:text-neutral-400 dark:hover:bg-neutral-900"
+                ? "bg-accent text-white"
+                : "bg-surface text-ink-secondary hover:bg-raised"
             )}
           >
             {opt.label}
@@ -111,10 +110,10 @@ function ProviderRow({ config, status, onChanged }) {
       </div>
 
       {mode === "default" ? (
-        <p className="text-xs text-neutral-500 dark:text-neutral-500">
+        <p className="text-xs text-ink-muted">
           {saving
             ? "Switching to the shared default…"
-            : "This provider uses the app's shared key. Your quota isn't touched."}
+            : "Using the app's shared key. Nothing is charged to you."}
         </p>
       ) : (
         <>
@@ -127,33 +126,31 @@ function ProviderRow({ config, status, onChanged }) {
                 autoComplete="off"
                 spellCheck={false}
                 placeholder={status?.configured ? "Enter a new key to replace it…" : config.placeholder}
-                className="w-full pl-3 pr-10 py-2.5 bg-white dark:bg-neutral-950 border border-neutral-200 dark:border-neutral-800 text-neutral-900 dark:text-neutral-100 rounded-sm text-sm font-mono focus:outline-none focus:border-amber-700 dark:focus:border-amber-600"
+                className="w-full pl-3 pr-10 py-2.5 bg-raised border border-line text-ink rounded-control text-sm font-mono focus:border-accent"
               />
               <button
                 type="button"
                 onClick={() => setShowValue((v) => !v)}
                 aria-label={showValue ? "Hide key" : "Show key"}
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-300"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-ink-muted hover:text-ink"
                 tabIndex={-1}
               >
                 {showValue ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
 
-            <motion.button
+            <button
               type="button"
-              whileHover={{ y: -1 }}
-              whileTap={{ scale: 0.98 }}
               onClick={handleSave}
               disabled={!value.trim() || saving}
-              className="px-4 py-2.5 bg-amber-700 hover:bg-amber-800 text-white text-sm font-medium rounded-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              className="px-4 py-2.5 bg-accent hover:bg-accent-hover text-white text-sm font-medium rounded-control transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {saving ? "Saving…" : status?.configured ? "Replace" : "Save"}
-            </motion.button>
+            </button>
           </div>
 
           {error && (
-            <p className="mt-2 text-xs text-red-700 dark:text-red-400">{error}</p>
+            <p className="mt-2 text-xs text-danger">{error}</p>
           )}
         </>
       )}
@@ -183,25 +180,18 @@ export default function ApiKeysPanel() {
   }, []);
 
   return (
-    <div className="mt-6">
-      <h3 className="text-lg font-serif font-bold mb-2">Your Own API Keys</h3>
-      <p className="text-neutral-600 dark:text-neutral-400 text-sm mb-2">
-        If analysis, chat, or report generation isn't working, the shared key may be out
-        of quota or revoked. Choose <span className="font-medium">Shared default</span> or
-        save <span className="font-medium">your own key</span> per provider — a saved key
-        is used for all of your analyses, chat, and reports. Keys are encrypted at rest and
-        never shown again once saved.
-      </p>
-      <p className="text-neutral-500 dark:text-neutral-500 text-xs mb-6">
-        To check whether a key actually works, use <span className="font-medium">Test
-        Connections</span> in the LLM&nbsp;Status menu (top of the page) — it tests
-        whichever key is in effect for you.
+    <section className="mt-12">
+      <h2 className="text-xl font-semibold">Use your own OpenAI key</h2>
+      <p className="mb-6 mt-2 max-w-[70ch] text-sm text-ink-secondary">
+        Only needed if analyses or answers stop working because the shared key has run out. A saved key
+        is encrypted, used for all your analyses and never shown again. To test it, open AI status at the
+        top of the page.
       </p>
 
       {loading ? (
-        <div className="text-sm text-neutral-500 dark:text-neutral-400">Loading…</div>
+        <div className="text-sm text-ink-muted">Loading…</div>
       ) : loadError ? (
-        <div className="text-sm text-red-700 dark:text-red-400">{loadError}</div>
+        <div className="text-sm text-danger">{loadError}</div>
       ) : (
         <div className="space-y-4">
           {PROVIDERS.map((config) => (
@@ -214,6 +204,6 @@ export default function ApiKeysPanel() {
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }

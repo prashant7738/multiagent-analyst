@@ -255,7 +255,7 @@ export function DownloadReportButton({ href, format, size = "md" }) {
       target="_blank"
       rel="noreferrer"
       className={cn(
-        "pressable inline-flex h-10 items-center gap-2 rounded-(--radius-control) bg-accent px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-accent-hover",
+        "pressable inline-flex h-10 items-center gap-2 rounded-control bg-accent px-4 text-sm font-medium text-white transition-colors duration-150 hover:bg-accent-hover",
         size === "sm" && "h-9 px-3 text-xs"
       )}
       style={{ color: 'white' }}

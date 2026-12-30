@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-import io
 import logging
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from fastapi.responses import FileResponse, StreamingResponse, Response
+from fastapi.responses import FileResponse, Response
 
 from api.config import Settings, get_settings
 from api.models.schemas import AuthUser
 from api.routes.auth import get_current_user
-from api.services import tickets
+from api.services import report_store, tickets
 from api.services.job_manager import JobManager, get_job_manager
 
 try:
@@ -52,8 +51,8 @@ def download_report(
     Query parameters:
     - format: 'html' or 'pdf' (default: 'html')
 
-    If format='pdf' and WeasyPrint is available, converts HTML to PDF on-the-fly.
-    Falls back to HTML if PDF generation fails.
+    Uses the files written by the run when they still exist, otherwise the copy
+    stored with the job. A PDF that cannot be made is sent as HTML instead.
     """
     job = manager.get_job(job_id)
     if job is None or job.user_id != user.user_id:
@@ -62,59 +61,45 @@ def download_report(
     state = job.state or {}
     report_path = state.get("report_path")
     if not report_path:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report not available for this job.")
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="No report was made for this analysis because its checks did not pass.",
+        )
 
     resolved = Path(report_path)
     if not resolved.is_absolute():
         resolved = (settings.backend_dir / report_path).resolve()
-    if not resolved.exists():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Report file no longer exists on disk.")
+    html_path = resolved.with_suffix(".html")
+    name = f"insight_report_{job_id[:8]}"
 
-    if format == "html":
-        if resolved.suffix.lower() == ".pdf":
-            resolved = resolved.with_suffix(".html")
-        if not resolved.exists():
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="HTML report file no longer exists on disk.")
-        filename = f"insight_report_{job_id[:8]}.html"
-        return FileResponse(path=resolved, media_type="text/html", filename=filename)
+    if format == "pdf" and resolved.suffix.lower() == ".pdf" and resolved.exists():
+        return FileResponse(path=resolved, media_type="application/pdf", filename=f"{name}.pdf")
+    if format == "html" and html_path.exists():
+        return FileResponse(path=html_path, media_type="text/html", filename=f"{name}.html")
 
-    if resolved.suffix.lower() == ".pdf":
-        filename = f"insight_report_{job_id[:8]}.pdf"
-        return FileResponse(path=resolved, media_type="application/pdf", filename=filename)
+    # The file is gone (hosts may clear local files on restart) or a PDF must be made.
+    html = html_path.read_text(encoding="utf-8") if html_path.exists() else report_store.unpack(
+        state.get(report_store.ARCHIVE_KEY)
+    )
+    if html is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="This report is no longer stored on the server. Upload the file again to make a new one.",
+        )
 
-    # If PDF is requested and we have WeasyPrint, convert HTML to PDF
-    if format == "pdf" and HAS_WEASYPRINT and resolved.suffix.lower() == ".html":
+    if format == "pdf" and HAS_WEASYPRINT:
         try:
-            # Read HTML file
-            html_content = resolved.read_text(encoding="utf-8")
+            return _attachment(WeasyHTML(string=html).write_pdf(), "application/pdf", f"{name}.pdf")
+        except Exception:  # noqa: BLE001 — the HTML version is still a complete report
+            logger.warning("PDF conversion failed for job %s; sending HTML instead.", job_id, exc_info=True)
+    return _attachment(html.encode("utf-8"), "text/html", f"{name}.html")
 
-            # Convert HTML to PDF using WeasyPrint with error handling
-            try:
-                pdf_bytes = WeasyHTML(string=html_content).write_pdf()
 
-                # Return as streaming response
-                filename = f"insight_report_{job_id[:8]}.pdf"
-                return StreamingResponse(
-                    io.BytesIO(pdf_bytes),
-                    media_type="application/pdf",
-                    headers={"Content-Disposition": f"attachment; filename={filename}"}
-                )
-            except Exception as pdf_error:
-                logger.warning(f"WeasyPrint failed for job {job_id}: {pdf_error}")
-                # Fall back to HTML if PDF generation fails
-                logger.info(f"Falling back to HTML format for job {job_id}")
-                filename = f"insight_report_{job_id[:8]}.html"
-                return FileResponse(path=resolved, media_type="text/html", filename=filename)
-
-        except Exception as e:
-            logger.error(f"Error processing report for job {job_id}: {e}")
-            # Final fallback to HTML
-            filename = f"insight_report_{job_id[:8]}.html"
-            return FileResponse(path=resolved, media_type="text/html", filename=filename)
-
-    # Default: return HTML
-    filename = f"insight_report_{job_id[:8]}.html"
-    return FileResponse(path=resolved, media_type="text/html", filename=filename)
+def _attachment(content: bytes, media_type: str, filename: str) -> Response:
+    return Response(
+        content=content, media_type=media_type,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @router.get("/plots/{file_path:path}")

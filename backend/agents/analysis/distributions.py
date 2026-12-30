@@ -1,4 +1,6 @@
 """How values are spread: summaries, category shares and histograms."""
+import math
+
 import pandas as pd
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
@@ -11,6 +13,17 @@ from agents.report_style import humanize_number
 # DESCRIPTIVE STATISTICS
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _defined(value) -> float:
+    """Round a statistic, using 0 where it has no value.
+
+    Spread and shape are undefined for a column that never varies or has very few
+    rows, e.g. the month column of a file covering a single month. That is normal
+    data, not a calculation error, so it must not reach validation as NaN.
+    """
+    value = float(value)
+    return round(value, 4) if math.isfinite(value) else 0.0
+
+
 def _descriptive_stats(df, schema_blueprint):
     result = {}
     for col in _numeric_cols(df, schema_blueprint):
@@ -21,14 +34,14 @@ def _descriptive_stats(df, schema_blueprint):
             "count":    int(s.count()),
             "mean":     round(float(s.mean()), 4),
             "median":   round(float(s.median()), 4),
-            "std":      round(float(s.std()), 4),
-            "variance": round(float(s.var()), 4),
+            "std":      _defined(s.std()),
+            "variance": _defined(s.var()),
             "min":      round(float(s.min()), 4),
             "max":      round(float(s.max()), 4),
             "q1":       round(float(s.quantile(0.25)), 4),
             "q3":       round(float(s.quantile(0.75)), 4),
-            "skewness": round(float(s.skew()), 4),
-            "kurtosis": round(float(s.kurt()), 4),
+            "skewness": _defined(s.skew()),
+            "kurtosis": _defined(s.kurt()),
         }
     return result
 

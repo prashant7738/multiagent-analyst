@@ -1,373 +1,189 @@
-import React, { useState, useEffect } from 'react';
-import { ChevronDown, ChevronUp, TrendingUp, TrendingDown, AlertCircle, AlertTriangle, CheckCircle, BarChart3, Download } from 'lucide-react';
-import { motion } from 'framer-motion';
-import DownloadReportModal from './DownloadReportModal';
-import SalesSummary from './SalesSummary';
+import React, { useState } from "react";
+import { AlertTriangle, ChevronDown } from "lucide-react";
+import SalesSummary from "./SalesSummary";
+import { chartUrl } from "@/lib/api";
+import { chartTitle, describeCheck } from "@/lib/checks";
 
-// Module scope, not inside ReportDashboard: a component defined inside another
-// component's render body gets a new identity every render, so React remounts it
-// and resets its state (here, `count`) on every parent re-render - the animation
-// never got a chance to finish counting up before being reset back to 0.
-const AnimatedCounter = ({ end, animate, suffix = '' }) => {
-  const [count, setCount] = React.useState(0);
-  React.useEffect(() => {
-    if (!animate) return;
-    let startTime;
-    let frameId;
-    const step = (timestamp) => {
-      if (!startTime) startTime = timestamp;
-      const progress = Math.min((timestamp - startTime) / 2000, 1);
-      setCount(Math.floor(progress * end));
-      if (progress < 1) frameId = requestAnimationFrame(step);
-    };
-    frameId = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frameId);
-  }, [end, animate]);
-  return `${count}${suffix}`;
-};
+const list = (value) => (Array.isArray(value) ? value.filter(Boolean) : []);
 
-const ReportDashboard = ({ reportData }) => {
-  const [expandedSections, setExpandedSections] = useState({
-    overview: true,
-    findings: true,
-    insights: true,
-    analysis: true,
-    recommendations: true,
-    details: false,
-  });
+/** Drop lines the reader has already seen higher up the page. */
+const notIn = (lines, ...shown) => lines.filter((line) => !shown.some((text) => text?.includes(line)));
 
-  const [animateNumbers, setAnimateNumbers] = useState(false);
-  const [showDownloadModal, setShowDownloadModal] = useState(false);
-
-  useEffect(() => {
-    setAnimateNumbers(true);
-  }, []);
-
-  const toggleSection = (section) => {
-    setExpandedSections(prev => ({
-      ...prev,
-      [section]: !prev[section]
-    }));
-  };
-
-  const reportData_ = reportData || {};
-  const summary = reportData_.summary || {};
-  const data_quality = reportData_.data_quality || {};
-  const validation = reportData_.validation || {};
-  const insight_narrative = reportData_.insight_narrative || {};
-  const { facts = {}, narrative = {}, kpis = [] } = reportData_;
-
-  const facts_ = facts.data_quality ? facts : {
-    data_quality: data_quality,
-    validation: validation,
-    dataset: {
-      raw_rows: summary.rows,
-      raw_cols: summary.columns,
-    },
-    top_correlations: [],
-    significant_trends: [],
-    data_quality_detail: data_quality,
-  };
-
-  const narrative_ = narrative.executive_summary ? narrative : {
-    executive_summary: insight_narrative.executive_summary,
-    key_findings: insight_narrative.key_findings || [],
-    bottom_line: insight_narrative.bottom_line,
-    plain_language_insights: insight_narrative.plain_language_insights || [],
-    recommendations: insight_narrative.recommendations || [],
-    risks_and_caveats: insight_narrative.risks_and_caveats || [],
-  };
-
-  const quality = data_quality.overall_quality_score || 0;
-  const validationScore = validation.overall_validation_score || 0;
-  const confidence = reportData_.reliability?.overall_confidence;
-  const ready = reportData_.reliability?.decision_readiness === "ready";
-
-  // "llm" (OpenAI classified each column this run) or "fallback" (the LLM call
-  // failed, so metadata-only heuristics were used instead) — see agent_2.py / result_builder.py.
-  const taggingSource = summary.semantic_tagging_source;
-  const taggingFellBack = taggingSource === "fallback";
-
-  const SectionCard = ({ title, icon: Icon, children, sectionKey }) => (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="border border-line rounded-sm overflow-hidden bg-raised"
-    >
-      <button
-        onClick={() => toggleSection(sectionKey)}
-        className="w-full px-6 py-4 flex items-center justify-between hover:bg-raised transition-colors"
-      >
-        <div className="flex items-center gap-3">
-          <Icon className="w-5 h-5 text-ink-secondary" />
-          <h3 className="font-semibold text-ink text-base">{title}</h3>
-        </div>
-        <motion.div animate={{ rotate: expandedSections[sectionKey] ? 180 : 0 }} transition={{ duration: 0.2 }}>
-          {expandedSections[sectionKey] ? (
-            <ChevronUp className="w-5 h-5 text-ink-secondary" />
-          ) : (
-            <ChevronDown className="w-5 h-5 text-ink-secondary" />
-          )}
-        </motion.div>
-      </button>
-      {expandedSections[sectionKey] && (
-        <motion.div
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: 'auto' }}
-          exit={{ opacity: 0, height: 0 }}
-          transition={{ duration: 0.2 }}
-          className="px-6 py-5 border-t border-line"
-        >
-          {children}
-        </motion.div>
-      )}
-    </motion.div>
-  );
-
+function Section({ title, children }) {
   return (
-    <div className="min-h-screen bg-canvas text-ink">
-      <div className="max-w-7xl mx-auto px-6 py-12">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-12"
-        >
-          <h1 className="text-3xl font-serif font-bold text-ink mb-2">
-            Analysis Results
-          </h1>
-          <p className="text-sm text-ink-secondary">
-            Figures and checks from your file
-          </p>
-        </motion.div>
+    <section className="mt-12">
+      <h2 className="text-xl font-semibold text-ink">{title}</h2>
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
 
-        <SalesSummary sales={reportData_.sales} totalsStatus={validation.source_totals?.status} />
+function Points({ items, ordered = false }) {
+  const Tag = ordered ? "ol" : "ul";
+  return (
+    <Tag className={`max-w-[70ch] space-y-2.5 pl-5 text-ink-secondary marker:text-ink-muted ${ordered ? "list-decimal" : "list-disc"}`}>
+      {items.map((item, i) => <li key={i} className="pl-1">{item}</li>)}
+    </Tag>
+  );
+}
 
-        {/* Key Metrics */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.1 }}
-          className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12"
-        >
-          {/* Quality Score */}
-          <motion.div
-            className="border border-line rounded-sm p-6 bg-raised"
-            whileHover={{ y: -2 }}
-          >
-            <p className="text-xs font-medium uppercase tracking-widest text-ink mb-3">Data Quality</p>
-            <p className="text-5xl font-bold text-ink font-mono mb-2">
-              {animateNumbers ? <AnimatedCounter end={Math.round(quality)} animate={animateNumbers} /> : Math.round(quality)}
-            </p>
-            <p className="text-xs text-ink font-medium">
-              {quality >= 80 ? 'Excellent' : quality >= 60 ? 'Good' : 'Fair'}
-            </p>
-          </motion.div>
+function NoReport({ reasons }) {
+  return (
+    <section role="status" className="mb-8 rounded-panel border border-warning bg-warning-subtle p-5">
+      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+        <AlertTriangle size={18} className="shrink-0 text-warning" aria-hidden="true" />
+        No report was made for this file
+      </h2>
+      <p className="mt-2 max-w-[70ch] text-sm text-ink-secondary">
+        A check did not pass, so there is no written summary, advice or download. Compare any figures below with your own records before you use them.
+      </p>
+      {reasons.length > 0 && (
+        <ul className="mt-3 list-disc space-y-1 pl-5 text-sm text-ink">
+          {reasons.map((reason) => <li key={reason}>{reason}</li>)}
+        </ul>
+      )}
+    </section>
+  );
+}
 
-          {/* Validation Score */}
-          <motion.div
-            className="border border-line rounded-sm p-6 bg-raised"
-            whileHover={{ y: -2 }}
-          >
-            <p className="text-xs font-medium uppercase tracking-widest text-ink mb-3">Validation</p>
-            <p className="text-5xl font-bold text-ink font-mono mb-2">
-              {animateNumbers ? <AnimatedCounter end={Math.round(validationScore)} animate={animateNumbers} /> : Math.round(validationScore)}
-            </p>
-            <p className="text-xs text-ink font-medium">
-              {validation.passed ? 'Passed' : 'Needs a check'}
-            </p>
-          </motion.div>
-
-          {/* Confidence */}
-          <motion.div
-            className="border border-line rounded-sm p-6 bg-raised"
-            whileHover={{ y: -2 }}
-          >
-            <p className="text-xs font-medium uppercase tracking-widest text-ink mb-3">Confidence</p>
-            <p className="text-5xl font-bold text-ink font-mono mb-2">
-              {confidence == null ? "–" : <AnimatedCounter end={Math.round(confidence * 100)} animate={animateNumbers} suffix="%" />}
-            </p>
-            <p className="text-xs text-ink font-medium">{ready ? 'Ready to use' : 'Needs a check'}</p>
-          </motion.div>
-        </motion.div>
-
-        {/* Content Sections */}
-        <div className="space-y-6 mb-12">
-          {/* Overview */}
-          <SectionCard title="Dataset Overview" icon={BarChart3} sectionKey="overview">
-            <div className="space-y-4">
-              {taggingSource && (
-                <div
-                  className={`flex items-center gap-2 rounded-sm border p-3 text-xs font-medium ${
-                    taggingFellBack
-                      ? "border-warning/30 bg-warning-subtle text-warning"
-                      : "border-success/30 bg-success/10 text-success"
-                  }`}
-                >
-                  {taggingFellBack ? (
-                    <AlertTriangle className="h-4 w-4 shrink-0" />
-                  ) : (
-                    <CheckCircle className="h-4 w-4 shrink-0" />
-                  )}
-                  <span>
-                    {taggingFellBack
-                      ? `Column semantics used heuristic fallback — the AI model was unavailable during this run${
-                          summary.semantic_tagging_error ? ` (${summary.semantic_tagging_error})` : ""
-                        }.`
-                      : "Column semantics were classified by the AI model (OpenAI)."}
-                  </span>
-                </div>
-              )}
-              {narrative_.executive_summary && (
-                <div className="border border-line p-4 rounded-sm bg-surface">
-                  <p className="font-semibold text-ink mb-2 text-sm">Executive Summary</p>
-                  <p className="text-ink text-sm leading-relaxed">{narrative_.executive_summary}</p>
-                </div>
-              )}
-              <div className="grid grid-cols-2 gap-4">
-                {facts_.dataset?.raw_rows && (
-                  <div className="border border-line p-4 rounded-sm bg-surface">
-                    <p className="text-xs font-semibold text-ink uppercase tracking-widest">Records</p>
-                    <p className="text-3xl font-bold text-ink mt-2">{facts_.dataset.raw_rows.toLocaleString()}</p>
-                  </div>
-                )}
-                {facts_.dataset?.raw_cols && (
-                  <div className="border border-line p-4 rounded-sm bg-surface">
-                    <p className="text-xs font-semibold text-ink uppercase tracking-widest">Columns</p>
-                    <p className="text-3xl font-bold text-ink mt-2">{facts_.dataset.raw_cols}</p>
-                  </div>
-                )}
-              </div>
-            </div>
-          </SectionCard>
-
-          {/* Key Findings */}
-          {narrative_.key_findings && narrative_.key_findings.length > 0 && (
-            <SectionCard title="Key Findings" icon={CheckCircle} sectionKey="findings">
-              <div className="space-y-3">
-                {narrative_.key_findings.map((finding, idx) => (
-                  <motion.div
-                    key={idx}
-                    initial={{ opacity: 0, y: 5 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    className="border border-line p-4 rounded-sm bg-surface"
-                  >
-                    <div className="flex gap-3">
-                      <div className="shrink-0">
-                        <div className="flex items-center justify-center h-7 w-7 rounded-full bg-line text-ink">
-                          <span className="font-bold text-xs">{idx + 1}</span>
-                        </div>
-                      </div>
-                      <p className="text-ink text-sm leading-relaxed mt-1">{finding}</p>
-                    </div>
-                  </motion.div>
-                ))}
-              </div>
-            </SectionCard>
-          )}
-
-          {/* Insights */}
-          {narrative_.plain_language_insights && narrative_.plain_language_insights.length > 0 && (
-            <SectionCard title="Insights" icon={TrendingUp} sectionKey="insights">
-              <div className="space-y-4">
-                {narrative_.bottom_line && (
-                  <div className="border-l-4 border-line bg-surface p-4 rounded-sm">
-                    <p className="font-semibold text-ink text-sm mb-1">💡 Bottom Line</p>
-                    <p className="text-ink text-sm leading-relaxed">{narrative_.bottom_line}</p>
-                  </div>
-                )}
-                <div className="space-y-2">
-                  {narrative_.plain_language_insights.map((insight, idx) => (
-                    <motion.div key={idx} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className="flex gap-3">
-                      <div className="shrink-0 mt-1">
-                        <div className="flex items-center justify-center h-5 w-5 rounded-full bg-line">
-                          <span className="h-2 w-2 rounded-full bg-ink-secondary" />
-                        </div>
-                      </div>
-                      <p className="text-ink text-sm leading-relaxed">{insight}</p>
-                    </motion.div>
-                  ))}
-                </div>
-              </div>
-            </SectionCard>
-          )}
-
-          {/* Recommendations */}
-          {(narrative_.recommendations || narrative_.risks_and_caveats) && (
-            <SectionCard title="Recommendations" icon={TrendingUp} sectionKey="recommendations">
-              <div className="space-y-6">
-                {narrative_.recommendations && narrative_.recommendations.length > 0 && (
-                  <div>
-                    <h4 className="font-semibold text-ink mb-3 text-sm">Recommended Actions</h4>
-                    <div className="space-y-2">
-                      {narrative_.recommendations.map((rec, idx) => (
-                        <motion.div
-                          key={idx}
-                          initial={{ opacity: 0, x: -10 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          className="border-l-4 border-line bg-surface p-3 rounded-sm"
-                        >
-                          <p className="text-ink text-sm">{rec}</p>
-                        </motion.div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                {narrative_.risks_and_caveats && narrative_.risks_and_caveats.length > 0 && (
-                  <div className="pt-6 border-t border-line">
-                    <h4 className="font-semibold text-ink mb-3 text-sm">Important Considerations</h4>
-                    <div className="space-y-2">
-                      {narrative_.risks_and_caveats.map((risk, idx) => (
-                        <motion.div key={idx} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className="flex gap-3 p-3 border border-line rounded-sm bg-surface">
-                          <AlertCircle className="w-5 h-5 text-ink shrink-0 mt-0.5" />
-                          <p className="text-sm text-ink">{risk}</p>
-                        </motion.div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </SectionCard>
-          )}
-        </div>
-
-        {/* Download Section */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="border border-line rounded-sm p-8 bg-raised text-center mb-12"
-        >
-          <h2 className="text-2xl font-serif font-bold text-ink mb-3">Export Your Report</h2>
-          <p className="text-ink max-w-2xl mx-auto mb-6 text-sm">
-            Download your complete analysis with executive summary, findings, quality metrics, and recommendations.
-          </p>
-          <motion.button
-            whileHover={{ y: -2 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => setShowDownloadModal(true)}
-            className="px-6 py-2.5 bg-accent hover:bg-accent font-semibold rounded-sm transition-all flex items-center justify-center gap-2 mx-auto"
-            style={{ color: 'white', WebkitTextFillColor: 'white !important' }}
-          >
-            <Download className="w-4 h-4" style={{ color: 'white' }} />
-            Download Report
-          </motion.button>
-        </motion.div>
-
-        {/* Footer */}
-        <div className="text-center text-sm text-ink pt-8 border-t border-line">
-          <p className="font-medium">Figures are calculated from your file. AI may help with the wording.</p>
-        </div>
-      </div>
-
-      {/* Download Modal */}
-      <DownloadReportModal
-        isOpen={showDownloadModal}
-        onClose={() => setShowDownloadModal(false)}
-        reportData={reportData_}
-        jobId={reportData_?.job_id}
-      />
+function Charts({ charts }) {
+  // Chart images can be cleared from the server; the report keeps its own copies.
+  const [missing, setMissing] = useState(() => new Set());
+  const shown = charts.filter((chart) => !missing.has(chart.url));
+  if (!shown.length) {
+    return <p className="text-sm text-ink-muted">The chart images are no longer on the server. The downloaded report has its own copies.</p>;
+  }
+  return (
+    <div className="grid gap-6 md:grid-cols-2">
+      {shown.map((chart, i) => {
+        const title = chartTitle(chart.name, i);
+        return (
+          <figure key={chart.url} className="overflow-hidden rounded-panel border border-line">
+            <a href={chartUrl(chart.url)} target="_blank" rel="noreferrer" className="block bg-white">
+              <img
+                src={chartUrl(chart.url)}
+                alt={`Chart: ${title}`}
+                loading="lazy"
+                className="aspect-[3/2] w-full object-contain p-3"
+                onError={() => setMissing((prev) => new Set(prev).add(chart.url))}
+              />
+            </a>
+          </figure>
+        );
+      })}
     </div>
   );
-};
+}
 
-export default ReportDashboard;
+function Score({ label, value, note }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-3">
+      <dt className="text-ink">
+        {label}
+        <span className="block text-sm text-ink-muted">{note}</span>
+      </dt>
+      <dd className="tnum shrink-0 text-lg font-semibold text-ink">{value}</dd>
+    </div>
+  );
+}
+
+const outOf100 = (value) => (value == null ? "–" : `${Math.round(value)} / 100`);
+
+/** The answer first (sales, then what it means), then the evidence and how far to trust it. */
+export default function ReportDashboard({ reportData }) {
+  const { summary = {}, validation = {}, reliability = {}, data_quality: quality = {} } = reportData;
+  const narrative = reportData.insight_narrative || {};
+  const charts = list(reportData.charts);
+  const sales = list(reportData.sales?.sentences).join("\n");
+  const summaryText = narrative.executive_summary || "";
+  const [bottomLine] = notIn(list([narrative.bottom_line]), sales, summaryText);
+  const findings = notIn(list(narrative.key_findings), sales, summaryText);
+  const insights = notIn(list(narrative.plain_language_insights), sales, summaryText, findings.join("\n"));
+  const recommendations = list(narrative.recommendations);
+  const caveats = list(narrative.risks_and_caveats);
+  const failed = list(validation.failed_checks).map(describeCheck);
+  const toCheck = list(validation.warnings).map(describeCheck);
+  const columns = Object.entries(reportData.schema_blueprint || {}).filter(([name]) => name !== "__metadata__");
+  const guessedColumns = summary.semantic_tagging_source === "fallback";
+
+  return (
+    <div>
+      {!reportData.report?.available && <NoReport reasons={failed} />}
+
+      <SalesSummary sales={reportData.sales} totalsStatus={validation.source_totals?.status} />
+
+      {(summaryText || bottomLine) && (
+        <Section title="Summary">
+          <div className="max-w-[70ch] space-y-3 text-ink-secondary">
+            {summaryText && <p>{summaryText}</p>}
+            {bottomLine && <p className="font-medium text-ink">{bottomLine}</p>}
+          </div>
+        </Section>
+      )}
+      {recommendations.length > 0 && <Section title="What to do next"><Points items={recommendations} ordered /></Section>}
+      {findings.length > 0 && <Section title="Key findings"><Points items={findings} /></Section>}
+      {insights.length > 0 && <Section title="In plain words"><Points items={insights} /></Section>}
+      {charts.length > 0 && <Section title="Charts"><Charts charts={charts} /></Section>}
+
+      <Section title="How far to trust this">
+        <dl className="max-w-xl divide-y divide-line border-y border-line">
+          <Score label="Data quality" note="How complete and tidy your file is" value={outOf100(quality.overall_quality_score)} />
+          <Score label="Checks passed" note={validation.passed ? "Nothing stopped the report" : "At least one check did not pass"} value={outOf100(validation.overall_validation_score)} />
+          <Score
+            label="Confidence"
+            note={reliability.decision_readiness === "ready" ? "Ready to use" : "Compare the main figures with your records first"}
+            value={reliability.overall_confidence == null ? "–" : `${Math.round(reliability.overall_confidence * 100)}%`}
+          />
+        </dl>
+        {(toCheck.length > 0 || caveats.length > 0) && (
+          <div className="mt-6">
+            <h3 className="mb-3 text-base font-semibold text-ink">Things to keep in mind</h3>
+            <Points items={[...toCheck, ...caveats]} />
+          </div>
+        )}
+      </Section>
+
+      {columns.length > 0 && (
+        <details className="group mt-12 rounded-panel border border-line bg-surface">
+          <summary className="flex list-none items-center justify-between gap-4 rounded-panel px-5 py-4 [&::-webkit-details-marker]:hidden">
+            <span>
+              <span className="block font-medium text-ink">How your columns were read</span>
+              <span className="block text-sm text-ink-muted">
+                {[summary.rows != null && `${summary.rows.toLocaleString()} rows`, summary.columns != null && `${summary.columns} columns`]
+                  .filter(Boolean).join(", ")}
+              </span>
+            </span>
+            <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-ink-muted transition-transform duration-200 group-open:rotate-180" />
+          </summary>
+          <div className="border-t border-line px-5 py-4">
+            <p className="text-sm text-ink-muted">
+              {guessedColumns
+                ? "The AI model was not available, so column meanings were worked out from their names and values."
+                : "The AI model worked out what each column means. It does not change your numbers."}
+            </p>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-ink-muted">
+                  <tr className="border-b border-line">
+                    <th scope="col" className="py-2 pr-4 font-medium">Column</th>
+                    <th scope="col" className="py-2 pr-4 font-medium">Read as</th>
+                    <th scope="col" className="py-2 font-medium">Used in figures</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {columns.map(([name, meta]) => (
+                    <tr key={name}>
+                      <td className="py-2 pr-4 text-ink">{name}</td>
+                      <td className="py-2 pr-4 text-ink-secondary">{(meta?.semantic_tag || "unknown").replaceAll("_", " ")}</td>
+                      <td className="py-2 text-ink-secondary">{meta?.analysis_allowed === false ? "No" : "Yes"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}

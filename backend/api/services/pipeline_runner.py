@@ -24,6 +24,7 @@ from typing import Any
 
 # Importing config first bootstraps sys.path + cwd so the pipeline/agents import.
 from api.config import get_settings
+from api.services import report_store
 from api.services.job_manager import JobManager
 from api.services.job_scheduler import JobScheduler
 from api.services.request_context import set_api_key_overrides, set_current_user_id
@@ -245,7 +246,14 @@ def _run(
 
         # Stamp a report-generation timestamp for the frontend (non-mutating).
         if final_state.get("report_path"):
-            final_state = {**final_state, "report_generated_at": datetime.now(timezone.utc).isoformat()}
+            final_state = {
+                **final_state,
+                "report_generated_at": datetime.now(timezone.utc).isoformat(),
+                # Local files do not survive a restart on every host, so keep a copy with the job.
+                report_store.ARCHIVE_KEY: report_store.pack_file(
+                    final_state["report_path"], get_settings().backend_dir
+                ),
+            }
 
         result = build_result(job_id, final_state, manager.get_job(job_id).filename if manager.get_job(job_id) else None)
 

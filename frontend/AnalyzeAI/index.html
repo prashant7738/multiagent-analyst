@@ -10,9 +10,8 @@
       // Apply saved theme before first paint (dark is the default).
       (function () {
         try {
-          if (localStorage.getItem("analyzeai_theme") === "light") {
-            document.documentElement.classList.add("theme-light");
-          }
+          var light = localStorage.getItem("analyzeai_theme") === "light";
+          document.documentElement.classList.add(light ? "theme-light" : "dark");
         } catch (e) {}
       })();
     </script>

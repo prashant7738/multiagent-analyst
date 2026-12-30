@@ -32,7 +32,7 @@ export default function ForgotPasswordPage() {
         ) : (
           <>
             <p className="mt-2 text-sm text-ink-muted">
-              Enter your account email. Automated resets are on the roadmap — for now we&apos;ll
+              Enter your account email. Automated resets are on the roadmap, so for now we&apos;ll
               show you how to reach the team.
             </p>
             <form
@@ -60,7 +60,7 @@ export default function ForgotPasswordPage() {
             </form>
             <p className="mt-6 text-center text-xs text-ink-faint">
               Remembered it?{" "}
-              <Link to="/login" className="text-accent-ink hover:text-accent">
+              <Link to="/login" className="text-accent-ink underline-offset-4 hover:underline">
                 Sign in
               </Link>
             </p>

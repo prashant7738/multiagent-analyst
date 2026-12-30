@@ -5,12 +5,12 @@ import { useAuth } from "@/contexts/AuthContext";
 
 const LABELS = {
   healthy: "Working",
-  not_configured: "Not set up",
+  not_configured: "Off",
   unreachable: "Not responding",
   invalid_key: "Key not accepted",
   unauthorized: "Key not accepted",
-  auth_failed: "Sign-in failed",
-  extension_missing: "Not set up",
+  auth_failed: "Not responding",
+  extension_missing: "Off",
   quota_exceeded: "Out of credit",
   model_unavailable: "Model not available",
   unknown: "Not checked yet",
@@ -18,18 +18,18 @@ const LABELS = {
 const label = (status) => LABELS[status] || String(status).replaceAll("_", " ");
 
 const OPENAI_HELP = {
-  not_configured: "Set OPENAI_API_KEY on the server.",
-  unreachable: "OpenAI did not answer. Try again in a few minutes.",
+  not_configured: "AI writing is off right now. Reports use standard sentences, and your totals are not affected.",
+  unreachable: "The AI did not answer. Try again in a few minutes. Your totals are not affected.",
   invalid_key: "Check the key in your profile.",
   unauthorized: "Check the key in your profile.",
-  model_unavailable: "This key cannot use the chosen model. Check OPENAI_MODEL on the server.",
+  model_unavailable: "This key cannot use the AI model this site needs.",
   quota_exceeded: "You can save your own key in your profile.",
 };
 const DATABASE_HELP = {
-  not_configured: "Set DATABASE_URL on the server to ask questions about a file.",
-  extension_missing: "Run CREATE EXTENSION vector; on the database.",
-  unreachable: "Check DATABASE_URL on the server.",
-  auth_failed: "Check DATABASE_URL on the server.",
+  not_configured: "You cannot ask questions about a file right now. Reports still work.",
+  extension_missing: "You cannot ask questions about a file right now. Reports still work.",
+  unreachable: "Saved reports and questions may not work. Try again in a few minutes.",
+  auth_failed: "Saved reports and questions may not work. Try again in a few minutes.",
 };
 
 function tone(status) {
@@ -116,8 +116,8 @@ export default function LLMHealthIndicator() {
   const dbStatus = ragStatus.database || "unknown";
   const usingOwnKey = testedOwnKeys && savedProviders.openai;
   const services = [
-    { name: "Analysis and answers", detail: usingOwnKey ? "OpenAI, your key" : "OpenAI, shared key", status: openaiStatus, help: OPENAI_HELP[openaiStatus] },
-    { name: "Questions about your file", detail: "Database", status: dbStatus, help: DATABASE_HELP[dbStatus] },
+    { name: "AI writing and answers", detail: usingOwnKey ? "Uses your own OpenAI key" : "Uses the shared OpenAI key", status: openaiStatus, help: OPENAI_HELP[openaiStatus] },
+    { name: "Questions about your file", status: dbStatus, help: DATABASE_HELP[dbStatus] },
   ];
 
   return (
@@ -144,7 +144,7 @@ export default function LLMHealthIndicator() {
                   <span className="font-medium text-ink">{service.name}</span>
                   <span className={`shrink-0 font-medium ${tone(service.status).text}`}>{label(service.status)}</span>
                 </div>
-                <p className="text-ink-muted">{service.detail}</p>
+                {service.detail && <p className="text-ink-muted">{service.detail}</p>}
                 {service.help && <p className="mt-1 text-ink-secondary">{service.help}</p>}
               </li>
             ))}
@@ -156,9 +156,9 @@ export default function LLMHealthIndicator() {
             className="mt-1 flex h-10 w-full items-center justify-center gap-2 rounded-control border border-line-strong font-medium text-ink transition-colors hover:bg-raised disabled:opacity-60"
           >
             <RotateCw size={15} aria-hidden="true" className={isTesting ? "animate-spin" : ""} />
-            {isTesting ? "Testing…" : "Test connections"}
+            {isTesting ? "Checking…" : "Check again"}
           </button>
-          {lastTestTime && <p className="mt-2 text-ink-muted">Last tested at {lastTestTime}</p>}
+          {lastTestTime && <p className="mt-2 text-ink-muted">Last checked at {lastTestTime}</p>}
         </div>
       )}
     </div>

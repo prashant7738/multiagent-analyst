@@ -113,7 +113,7 @@ def _top_bottom_rankings(df, schema_blueprint, n=5):
         bars = ax.barh(
             top_n[cat_col].astype(str),
             top_n["total_revenue"],
-            color=COLORS["bars"][:len(top_n)],
+            color=COLORS["primary"],
             alpha=0.88,
         )
         for bar, pct in zip(bars, top_n["revenue_share_pct"]):
@@ -177,7 +177,7 @@ def _profit_breakdown_by_dimension(df, schema_blueprint, n=5):
         bars = ax.barh(
             top_n[cat_col].astype(str),
             top_n["total_profit"],
-            color=COLORS["bars"][:len(top_n)],
+            color=COLORS["primary"],
             alpha=0.88,
         )
         for bar, pct in zip(bars, top_n["profit_share_pct"]):

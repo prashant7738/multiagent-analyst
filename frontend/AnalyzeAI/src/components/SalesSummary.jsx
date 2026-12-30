@@ -1,77 +1,105 @@
 import React from "react";
-import { AlertTriangle, CheckCircle } from "lucide-react";
+import SalesChart from "@/components/SalesChart";
+import SalesTable from "@/components/SalesTable";
+import TotalsCheck from "@/components/TotalsCheck";
+import { longDay, money } from "@/lib/format";
 
-const money = (value) =>
-  Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** What a shop owner compares from one report to the next. Same figures as the printed report. */
+function keyFigures(sales) {
+  const unit = { daily: "day", weekly: "week", monthly: "month" }[sales.frequency] || "day";
+  const figures = [{ label: "Number of sales", value: sales.sale_count.toLocaleString("en-US") }];
+  if (sales.average_sale != null) figures.push({ label: "Average sale", value: money(sales.average_sale) });
+  if (sales.by_day?.length > 1) {
+    figures.push({ label: `Average ${unit}`, value: money(sales.average_day) });
+    figures.push({ label: `Best ${unit}`, value: money(sales.best_day.total), note: longDay(sales.best_day.date) });
+  }
+  if (sales.best_weekday) {
+    figures.push({ label: "Strongest weekday", value: sales.best_weekday.name, note: `${money(sales.best_weekday.average)} on average` });
+  }
+  const change = sales.comparison;
+  if (change) {
+    const percent = change.change_pct;
+    figures.push({
+      label: change.current_label.charAt(0).toUpperCase() + change.current_label.slice(1),
+      value: percent ? `${percent > 0 ? "Up" : "Down"} ${Math.abs(percent)}%` : "No change",
+      note: `${money(change.current)}, against ${money(change.previous)} in ${change.previous_label}`,
+    });
+  }
+  return figures;
+}
 
-function Ranking({ title, rows }) {
-  if (!rows?.length) return null;
+function Block({ title, note, children }) {
   return (
-    <div>
-      <h3 className="mb-2 text-sm font-semibold">{title}</h3>
-      <table className="w-full text-sm">
-        <thead>
-          <tr className="border-b border-line text-left text-sm text-ink-muted">
-            <th scope="col" className="py-2 font-medium">Name</th>
-            <th scope="col" className="py-2 text-right font-medium">Sales</th>
-            <th scope="col" className="py-2 text-right font-medium">Share</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row) => (
-            <tr key={row.name} className="border-b border-line">
-              <td className="py-2">{row.name}</td>
-              <td className="py-2 tnum text-right">{money(row.total)}</td>
-              <td className="py-2 tnum text-right">{row.share_pct == null ? "–" : `${row.share_pct}%`}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section className="mt-12">
+      <h2 className="text-2xl font-bold">{title}</h2>
+      {note && <p className="mt-1 text-ink-muted">{note}</p>}
+      <div className="mt-4">{children}</div>
+    </section>
   );
 }
 
-const TOTALS = {
-  match: "Totals match your file.",
-  explained: "Totals differ from your file for reasons listed in the report.",
-  not_checked: "Totals could not be checked against your file.",
-};
-
 /** The figures a shop owner looks for first, and whether they agree with the uploaded file. */
-export default function SalesSummary({ sales, totalsStatus }) {
+export default function SalesSummary({ sales, totalsStatus, totalsCheck }) {
   if (!sales) return null;
-  const [headline, ...others] = sales.sentences || [];
   const warnings = [...(sales.date_notes || []), ...(sales.notes || [])];
-  const matches = totalsStatus === "match";
+  const days = sales.by_day || [];
+  const weekdays = (sales.weekdays || []).map((day) => ({ name: day.name, total: day.average }));
 
   return (
-    <section aria-label="Your sales" className="rounded-panel border border-line bg-surface p-5 text-ink sm:p-8">
-      <p className="text-sm text-ink-secondary">Total sales</p>
-      <p className="mt-1 break-words font-heading tnum text-4xl font-bold text-ink sm:text-5xl">{money(sales.total)}</p>
-      <p className="mt-2 text-sm text-ink">{headline}</p>
-      {TOTALS[totalsStatus] && (
-        <p className={`mt-3 flex items-center gap-2 text-sm ${matches ? "text-success" : "text-warning"}`}>
-          {matches ? <CheckCircle className="h-4 w-4 shrink-0" /> : <AlertTriangle className="h-4 w-4 shrink-0" />}
-          {TOTALS[totalsStatus]}
-        </p>
-      )}
-      <ul className="mt-5 max-w-[70ch] list-disc text-ink-secondary marker:text-ink-muted space-y-1 pl-5 text-sm">
-        {others.map((line) => <li key={line}>{line}</li>)}
-      </ul>
+    <div>
+      <div className="grid items-start gap-6 lg:grid-cols-[1fr_21rem]">
+        <section aria-label="Your sales" className="border-[1.5px] border-rule bg-surface">
+          <div className="px-5 py-6 sm:px-7">
+            <p className="text-lg text-ink-secondary">Total sales</p>
+            <p className="tnum text-5xl font-bold leading-tight [overflow-wrap:anywhere] sm:text-6xl">
+              {sales.currency && <span className="mr-2 text-2xl font-semibold">{sales.currency}</span>}{money(sales.total)}
+            </p>
+            {days.length > 0 && <p className="mt-1 text-lg text-ink-secondary">{longDay(sales.first_day)} to {longDay(sales.last_day)}</p>}
+            {sales.refunds < 0 && <p className="mt-1 text-ink-secondary">After {money(-sales.refunds)} in refunds</p>}
+          </div>
+          <dl className="grid grid-cols-2 gap-px border-t border-line bg-line sm:grid-cols-3">
+            {keyFigures(sales).map((figure) => (
+              <div key={figure.label} className="bg-surface px-5 py-4 last:odd:col-span-2 sm:px-7 sm:last:odd:col-span-1">
+                <dt className="text-ink-muted">{figure.label}</dt>
+                <dd>
+                  <span className="tnum block text-xl font-bold">{figure.value}</span>
+                  {figure.note && <span className="tnum block text-xs text-ink-muted">{figure.note}</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <TotalsCheck status={totalsStatus} check={totalsCheck} column={sales.amount_from} />
+      </div>
+
       {warnings.length > 0 && (
-        <div className="mt-5 rounded-control bg-warning-subtle p-4 text-sm text-warning">
-          <p className="font-semibold text-warning">Please check</p>
-          {warnings.map((line) => <p key={line} className="mt-1 text-ink">{line}</p>)}
+        <div className="mt-6 border border-warning bg-warning-subtle px-5 py-4">
+          <h2 className="font-bold text-warning">Please check</h2>
+          {warnings.map((line) => <p key={line} className="mt-1">{line}</p>)}
         </div>
       )}
-      <div className="mt-6 grid gap-8 md:grid-cols-2">
-        <Ranking title="Best sellers" rows={sales.items} />
-        <Ranking title="Payment types" rows={sales.payments} />
+
+      {days.length > 2 && sales.best_day && (
+        <Block title="Sales over time"><div className="bg-surface p-4 sm:p-6"><SalesChart sales={sales} /></div></Block>
+      )}
+      {sales.items?.length > 0 && (
+        <Block title="What sold"><SalesTable name={sales.item_column || "Item"} rows={sales.items} total={sales.total} rest="Everything else" /></Block>
+      )}
+      <div className="grid gap-x-8 lg:grid-cols-2">
+        {sales.payments?.length > 0 && (
+          <Block title="How customers paid"><SalesTable name="Payment" rows={sales.payments} total={sales.total} rest="Not recorded" /></Block>
+        )}
+        {(sales.groups || []).map((group) => (
+          <Block key={group.column} title={`Sales by ${group.column}`}><SalesTable name={group.column} rows={group.rows} total={sales.total} rest="Not recorded" /></Block>
+        ))}
+        {weekdays.length > 0 && (
+          <Block title="Average sales by weekday"><SalesTable name="Weekday" rows={weekdays} amount="Average" /></Block>
+        )}
       </div>
-      <p className="mt-5 text-sm text-ink-muted">
+      <p className="mt-6 text-ink-muted">
         Sales come from {sales.amount_from} and dates from {sales.date_column}.
         {!sales.counted_by_receipt && " No receipt number was found, so each line counts as one sale."}
       </p>
-    </section>
+    </div>
   );
 }

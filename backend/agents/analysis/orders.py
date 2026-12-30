@@ -58,7 +58,7 @@ def _discount_vs_return_rate(df, schema_blueprint, quartiles=4):
     labels = [r["discount_range"] for r in records]
     values = [r["return_rate_pct"] for r in records]
     fig, ax = plt.subplots(figsize=(7, 4))
-    ax.bar(labels, values, color=COLORS["bars"][:len(records)], alpha=0.88)
+    ax.bar(labels, values, color=COLORS["primary"], alpha=0.88)
     ax.set_xlabel(f"{discount_col} (quartile bucket)", fontsize=10)
     ax.set_ylabel("Return Rate (%)", fontsize=10)
     ax.set_title("Return Rate by Discount Quartile", fontsize=13, fontweight="bold")
@@ -193,7 +193,7 @@ def _avg_order_value_by_segment(df, schema_blueprint):
     result = {"segment_column": segment_col, "revenue_column": rev_col, "records": grouped.to_dict(orient="records")}
 
     fig, ax = plt.subplots(figsize=(7, 4))
-    ax.bar(grouped[segment_col].astype(str), grouped["avg_order_value"], color=COLORS["bars"][:len(grouped)], alpha=0.88)
+    ax.bar(grouped[segment_col].astype(str), grouped["avg_order_value"], color=COLORS["primary"], alpha=0.88)
     ax.set_ylabel(f"Avg {_revenue_label(rev_col)}")
     ax.set_title(f"Avg Order Value by {segment_col}", fontsize=13, fontweight="bold")
     fig.tight_layout()
@@ -234,7 +234,7 @@ def _shipping_cost_by_region(df, schema_blueprint):
     result = {"region_column": region_col, "shipping_column": shipping_col, "records": grouped.to_dict(orient="records")}
 
     fig, ax = plt.subplots(figsize=(7, 4))
-    ax.bar(grouped[region_col].astype(str), grouped["avg_shipping_cost"], color=COLORS["bars"][:len(grouped)], alpha=0.88)
+    ax.bar(grouped[region_col].astype(str), grouped["avg_shipping_cost"], color=COLORS["primary"], alpha=0.88)
     ax.set_ylabel("Avg Shipping Cost")
     ax.set_title(f"Avg Shipping Cost by {region_col}", fontsize=13, fontweight="bold")
     fig.tight_layout()

@@ -1,0 +1,281 @@
+{# Supporting tables, printed at the back of the report. #}
+{% if facts.data_quality.derived_metric_reconciliation %}
+<section class="working">
+  <p class="note">
+    The source data already contains a column matching one of the pipeline's derived business metrics, but
+    the two disagree beyond tolerance (r &lt; 0.99 or mean absolute % difference &gt; 1%). This means the
+    derivation formula or its source-column resolution is likely wrong for this dataset - treat the
+    affected derived metric as unreliable until reviewed.
+  </p>
+  <table>
+    <tr><th>Derived Column</th><th>Matched Source Column</th><th>Correlation (r)</th><th>MAPE %</th><th>Rows Compared</th></tr>
+    {% for item in facts.data_quality.derived_metric_reconciliation %}
+    <tr>
+      <td>{{ item.derived_column }}</td><td>{{ item.matched_source_column }}</td>
+      <td>{{ item.correlation }}</td><td>{{ item.mape_pct }}</td><td>{{ item.n }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+{% if facts.data_quality_detail %}
+<section class="working">
+{% set dqd = facts.data_quality_detail %}
+<h3>Data Quality Detail</h3>
+<h4>Duplicate Handling</h4>
+<ul>
+  <li>Duplicates detected: {{ dqd.duplicates.exact_duplicates_detected }}</li>
+  {% if dqd.duplicates.near_duplicates_detected %}
+  <li>Near-duplicates detected: {{ dqd.duplicates.near_duplicates_detected }}</li>
+  {% endif %}
+  <li>Action: {{ dqd.duplicates.action }}</li>
+  {% if dqd.duplicates.near_duplicates_detected %}
+  <li>Near-duplicate action: {{ dqd.duplicates.near_duplicate_action }}</li>
+  {% endif %}
+</ul>
+<h4>Missing Values</h4>
+{% if dqd.has_missing %}
+<table>
+  <tr><th>Column</th><th>Missing Count</th><th>Missing %</th><th>Action</th></tr>
+  {% for row in dqd.missing_values %}
+  <tr>
+    <td>{{ row.column }}</td><td>{{ row.missing_count }}</td>
+    <td>{{ row.missing_pct }}%</td><td>{{ row.action }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="note">No missing values detected in the source dataset.</p>
+{% endif %}
+</section>
+{% endif %}
+
+{% if facts.top_correlations %}
+<section class="working">
+<h3>Top Correlations</h3>
+<p class="note">Computed on your own values after formatting was cleaned up. No amounts were filled in, capped, or rescaled.</p>
+<table>
+  <tr><th>Column 1</th><th>Column 2</th><th>Pearson r</th><th>Strength</th><th>Direction</th></tr>
+  {% for pair in facts.top_correlations %}
+  <tr>
+    <td>{{ pair.col1 }}</td><td>{{ pair.col2 }}</td>
+    <td>{{ pair.pearson_r }}</td><td>{{ pair.strength }}</td><td>{{ pair.direction }}</td>
+  </tr>
+  {% endfor %}
+</table>
+</section>
+{% endif %}
+
+{% if facts.excluded_columns and (facts.excluded_columns.flagged_columns or facts.excluded_columns.excluded_pairs) %}
+<section class="working">
+<h3>Excluded — Likely IDs or Artifacts</h3>
+<p class="note">These columns look like identifiers or external-model outputs rather than business signals, so they are excluded from the headline findings above.</p>
+{% if facts.excluded_columns.flagged_columns %}
+<p><strong>Flagged columns:</strong> {{ facts.excluded_columns.flagged_columns | join(", ") }}</p>
+{% endif %}
+{% if facts.excluded_columns.excluded_pairs %}
+<table>
+  <tr><th>Column 1</th><th>Column 2</th><th>Pearson r</th><th>Strength</th><th>Direction</th></tr>
+  {% for pair in facts.excluded_columns.excluded_pairs %}
+  <tr>
+    <td>{{ pair.col1 }}</td><td>{{ pair.col2 }}</td>
+    <td>{{ pair.pearson_r }}</td><td>{{ pair.strength }}</td><td>{{ pair.direction }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+</section>
+{% endif %}
+
+{% if facts.formulaic_pairs %}
+<section class="working">
+<h3>Excluded — Known Formula Relationships</h3>
+<p class="note">One column in each pair is a direct formula of the other (e.g. profit = revenue &minus; cost) — tautological, not an insight.</p>
+<table>
+  <tr><th>Column 1</th><th>Column 2</th><th>Pearson r</th><th>Strength</th><th>Direction</th></tr>
+  {% for pair in facts.formulaic_pairs %}
+  <tr>
+    <td>{{ pair.col1 }}</td><td>{{ pair.col2 }}</td>
+    <td>{{ pair.pearson_r }}</td><td>{{ pair.strength }}</td><td>{{ pair.direction }}</td>
+  </tr>
+  {% endfor %}
+</table>
+</section>
+{% endif %}
+
+{% if facts.significant_trends %}
+<section class="working">
+<h3>Significant Trends</h3>
+<table>
+  <tr><th>Column</th><th>Trend</th><th>r²</th><th>p-value</th></tr>
+  {% for trend in facts.significant_trends %}
+  <tr>
+    <td>{{ trend.column }}</td><td>{{ trend.trend }}</td>
+    <td>{{ trend.r_squared }}</td><td>{{ trend.p_value }}</td>
+  </tr>
+  {% endfor %}
+</table>
+</section>
+{% endif %}
+
+{% if facts.rankings %}
+<section class="working">
+<h3>Top / Bottom Rankings</h3>
+{% for cat_col, data in facts.rankings.items() %}
+<h4>{{ cat_col }} (showing {{ data.top | length + data.bottom | length }} of {{ data.total_categories }} categories)</h4>
+<table>
+  <tr><th>Rank</th><th>{{ cat_col }}</th><th>Total {{ data.metric_label or "Revenue" }}</th><th>Share %</th></tr>
+  {% for row in data.top %}
+  <tr><td>Top</td><td>{{ row[cat_col] }}</td><td>{{ row.total_revenue }}</td><td>{{ row.revenue_share_pct }}</td></tr>
+  {% endfor %}
+  {% for row in data.bottom %}
+  <tr><td>Bottom</td><td>{{ row[cat_col] }}</td><td>{{ row.total_revenue }}</td><td>{{ row.revenue_share_pct }}</td></tr>
+  {% endfor %}
+</table>
+{% endfor %}
+</section>
+{% endif %}
+
+{% if facts.profit_breakdown %}
+<section class="working">
+<h3>Profit Breakdown</h3>
+{% for cat_col, data in facts.profit_breakdown.items() %}
+<h4>{{ cat_col }} (showing {{ data.top | length + data.bottom | length }} of {{ data.total_categories }} categories)</h4>
+<table>
+  <tr><th>Rank</th><th>{{ cat_col }}</th><th>Total Profit</th><th>Share %</th></tr>
+  {% for row in data.top %}
+  <tr><td>Top</td><td>{{ row[cat_col] }}</td><td>{{ row.total_profit }}</td><td>{{ row.profit_share_pct }}</td></tr>
+  {% endfor %}
+  {% for row in data.bottom %}
+  <tr><td>Bottom</td><td>{{ row[cat_col] }}</td><td>{{ row.total_profit }}</td><td>{{ row.profit_share_pct }}</td></tr>
+  {% endfor %}
+</table>
+{% endfor %}
+</section>
+{% endif %}
+
+{% set xdim = facts.cross_dimensional %}
+{% set lead_time = xdim.get('shipping_lead_time', {}) if xdim else {} %}
+{% if xdim and (xdim.discount_return_rate.buckets or xdim.rep_discount_margin.records or xdim.segment_order_value.records or xdim.region_shipping_cost.records or xdim.category_margin_trend or lead_time.get('distribution')) %}
+<section class="working">
+<h3>Cross-Dimensional Analysis</h3>
+
+{% if xdim.discount_return_rate.buckets %}
+<h4>Return Rate by Discount Quartile</h4>
+<table>
+  <tr><th>Discount Range</th><th>Return Rate %</th><th>Records</th></tr>
+  {% for bucket in xdim.discount_return_rate.buckets %}
+  <tr><td>{{ bucket.discount_range }}</td><td>{{ bucket.return_rate_pct }}</td><td>{{ bucket.records }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+{% if xdim.rep_discount_margin.records %}
+<h4>Avg Discount % and Margin by {{ xdim.rep_discount_margin.rep_column }}</h4>
+<table>
+  <tr><th>{{ xdim.rep_discount_margin.rep_column }}</th><th>Avg Discount %</th><th>Avg Margin %</th></tr>
+  {% for r in xdim.rep_discount_margin.records[:10] %}
+  <tr><td>{{ r[xdim.rep_discount_margin.rep_column] }}</td><td>{{ r.avg_discount_pct }}</td><td>{{ r.avg_margin_pct }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+{% if xdim.segment_order_value.records %}
+<h4>Avg Order Value by {{ xdim.segment_order_value.segment_column }}</h4>
+<table>
+  <tr><th>{{ xdim.segment_order_value.segment_column }}</th><th>Avg Order Value</th></tr>
+  {% for r in xdim.segment_order_value.records %}
+  <tr><td>{{ r[xdim.segment_order_value.segment_column] }}</td><td>{{ r.avg_order_value }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+{% if xdim.region_shipping_cost.records %}
+<h4>Avg Shipping Cost by {{ xdim.region_shipping_cost.region_column }}</h4>
+<table>
+  <tr><th>{{ xdim.region_shipping_cost.region_column }}</th><th>Avg Shipping Cost</th></tr>
+  {% for r in xdim.region_shipping_cost.records %}
+  <tr><td>{{ r[xdim.region_shipping_cost.region_column] }}</td><td>{{ r.avg_shipping_cost }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+{% if lead_time.get('distribution') %}
+<h4>Shipping Lead Time</h4>
+<p>Orders took {{ lead_time.distribution.mean_days }} days on average to ship, with a median of {{ lead_time.distribution.median_days }} days and a range of {{ lead_time.distribution.min_days }} to {{ lead_time.distribution.max_days }} days.</p>
+{% for dimension, data in lead_time.get('by_dimension', {}).items() %}
+<h4>Lead Time by {{ dimension }}</h4>
+<table>
+  <tr><th>{{ dimension }}</th><th>Mean Days</th><th>Median Days</th><th>Orders</th></tr>
+  {% for row in data.top %}
+  <tr><td>{{ row[dimension] }}</td><td>{{ row.mean_days }}</td><td>{{ row.median_days }}</td><td>{{ row.orders }}</td></tr>
+  {% endfor %}
+</table>
+{% endfor %}
+{% endif %}
+
+{% if xdim.category_margin_trend %}
+<p class="note">Profit margin by product category over time is shown in the Direction of travel section above.</p>
+{% endif %}
+</section>
+{% endif %}
+
+{% if facts.category_normalization %}
+<section class="working">
+<h3>Normalization Applied</h3>
+<p class="note">Only low-impact category spelling variants were merged after case/separator folding.</p>
+<table>
+  <tr><th>Column</th><th>Raw Value</th><th>Canonical Value</th><th>Row Count</th></tr>
+  {% for row in facts.category_normalization %}
+  <tr><td>{{ row.column }}</td><td>{{ row.raw }}</td><td>{{ row.canonical }}</td><td>{{ row.row_count }}</td></tr>
+  {% endfor %}
+</table>
+</section>
+{% endif %}
+
+{% if (facts.anomalies and facts.anomalies.unique_flagged_rows) or (facts.anomalies and facts.anomalies.data_quality_issue_rows) %}
+<section class="working">
+<h3>Anomalies &amp; Data-Quality Issues</h3>
+{% if facts.anomalies.unique_flagged_rows %}
+<h4>Statistical Outliers</h4>
+<p>
+  {{ facts.anomalies.statistical_outlier_rows }} rows ({{ facts.anomalies.statistical_outlier_row_pct }}%) flagged as statistical outliers across
+  {{ facts.anomalies.flagged_columns }} column(s). These are extreme distributional values, not automatically data-quality errors.
+  Each column uses a z-score threshold of
+  {{ facts.anomalies.z_threshold }} on its raw or log-transformed values (log-transformed for
+  right-skewed columns) or a wider IQR rule for skewed columns with non-positive values, so the
+  method adapts to each column's distribution instead of assuming normality everywhere.
+</p>
+{% endif %}
+{% if facts.anomalies.prioritized_anomalies %}
+<h4>Business Impact of Unusual Entries</h4>
+<table>
+  <tr><th>Column</th><th>Flagged Values</th><th>Estimated Business Impact</th></tr>
+  {% for item in facts.anomalies.prioritized_anomalies %}
+  <tr><td>{{ item.column }}</td><td>{{ item.flagged_count }}</td><td>{{ item.business_impact }}</td></tr>
+  {% endfor %}
+</table>
+{% endif %}
+<h4>Structural Data-Quality Issues</h4>
+{% if facts.anomalies.data_quality_issue_rows %}
+<p>
+  {{ facts.anomalies.data_quality_issue_rows }} rows ({{ facts.anomalies.data_quality_issue_row_pct }}%)
+  violate the structural checks performed on this dataset{% if facts.anomalies.rules_checked %}: {{ facts.anomalies.rules_checked | join(', ') }}{% endif %}.
+  Unlike statistical outliers, these are genuine defects and drive the Data Quality Score penalty.
+</p>
+{% if facts.anomalies.issues_by_rule %}
+<table>
+  <tr><th>Rule</th><th>Rows Flagged</th><th>Review</th></tr>
+  {% for rule, count in facts.anomalies.issues_by_rule.items() %}
+  {% set detail = facts.anomalies.rule_details.get(rule, {}) %}
+  <tr><td>{{ rule }}</td><td>{{ count }}</td><td>{% if detail.review_required %}Human review required{% else %}Automatic check{% endif %}</td></tr>
+  {% if detail.review_required and detail.example_rows %}
+  <tr><td colspan="3"><strong>Example rows:</strong> {{ detail.example_rows | tojson }}</td></tr>
+  {% endif %}
+  {% endfor %}
+</table>
+{% endif %}
+{% else %}
+<p class="note">No structural data-quality violations detected.</p>
+{% endif %}
+</section>
+{% endif %}

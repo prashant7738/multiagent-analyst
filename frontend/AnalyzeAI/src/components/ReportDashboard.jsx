@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { AlertTriangle, ChevronDown } from "lucide-react";
 import SalesSummary from "./SalesSummary";
+import TotalsCheck from "./TotalsCheck";
 import { chartUrl } from "@/lib/api";
 import { chartTitle, describeCheck } from "@/lib/checks";
 
@@ -12,7 +13,7 @@ const notIn = (lines, ...shown) => lines.filter((line) => !shown.some((text) => 
 function Section({ title, children }) {
   return (
     <section className="mt-12">
-      <h2 className="text-xl font-semibold text-ink">{title}</h2>
+      <h2 className="text-2xl font-bold">{title}</h2>
       <div className="mt-4">{children}</div>
     </section>
   );
@@ -29,8 +30,8 @@ function Points({ items, ordered = false }) {
 
 function NoReport({ reasons }) {
   return (
-    <section role="status" className="mb-8 rounded-panel border border-warning bg-warning-subtle p-5">
-      <h2 className="flex items-center gap-2 text-base font-semibold text-ink">
+    <section role="status" className="mb-8 border border-warning bg-warning-subtle p-5">
+      <h2 className="flex items-center gap-2 text-xl font-bold">
         <AlertTriangle size={18} className="shrink-0 text-warning" aria-hidden="true" />
         No report was made for this file
       </h2>
@@ -47,18 +48,18 @@ function NoReport({ reasons }) {
 }
 
 function Charts({ charts }) {
-  // Chart images can be cleared from the server; the report keeps its own copies.
+  // Analyses made before charts were stored with the result may have lost their images.
   const [missing, setMissing] = useState(() => new Set());
   const shown = charts.filter((chart) => !missing.has(chart.url));
   if (!shown.length) {
-    return <p className="text-sm text-ink-muted">The chart images are no longer on the server. The downloaded report has its own copies.</p>;
+    return <p className="text-sm text-ink-muted">The chart images for this older analysis were not kept. The downloaded report has its own copies.</p>;
   }
   return (
     <div className="grid gap-6 md:grid-cols-2">
       {shown.map((chart, i) => {
         const title = chartTitle(chart.name, i);
         return (
-          <figure key={chart.url} className="overflow-hidden rounded-panel border border-line">
+          <figure key={chart.url} className="overflow-hidden border border-line">
             <a href={chartUrl(chart.url)} target="_blank" rel="noreferrer" className="block bg-white">
               <img
                 src={chartUrl(chart.url)}
@@ -93,7 +94,9 @@ const outOf100 = (value) => (value == null ? "–" : `${Math.round(value)} / 100
 export default function ReportDashboard({ reportData }) {
   const { summary = {}, validation = {}, reliability = {}, data_quality: quality = {} } = reportData;
   const narrative = reportData.insight_narrative || {};
-  const charts = list(reportData.charts);
+  const sold = reportData.sales;
+  // These are drawn live from the sales figures above, so their saved images would only repeat them.
+  const charts = list(reportData.charts).filter((chart) => !sold || !/^sales_(by|per|over)_/.test(chart.name || ""));
   const sales = list(reportData.sales?.sentences).join("\n");
   const summaryText = narrative.executive_summary || "";
   const [bottomLine] = notIn(list([narrative.bottom_line]), sales, summaryText);
@@ -110,7 +113,8 @@ export default function ReportDashboard({ reportData }) {
     <div>
       {!reportData.report?.available && <NoReport reasons={failed} />}
 
-      <SalesSummary sales={reportData.sales} totalsStatus={validation.source_totals?.status} />
+      <SalesSummary sales={reportData.sales} totalsStatus={validation.source_totals?.status} totalsCheck={validation.sales_total} />
+      {!sold && <TotalsCheck status={validation.source_totals?.status} className="max-w-xl" />}
 
       {(summaryText || bottomLine) && (
         <Section title="Summary">
@@ -123,10 +127,10 @@ export default function ReportDashboard({ reportData }) {
       {recommendations.length > 0 && <Section title="What to do next"><Points items={recommendations} ordered /></Section>}
       {findings.length > 0 && <Section title="Key findings"><Points items={findings} /></Section>}
       {insights.length > 0 && <Section title="In plain words"><Points items={insights} /></Section>}
-      {charts.length > 0 && <Section title="Charts"><Charts charts={charts} /></Section>}
+      {charts.length > 0 && <Section title={sold ? "More charts" : "Charts"}><Charts charts={charts} /></Section>}
 
       <Section title="How far to trust this">
-        <dl className="max-w-xl divide-y divide-line border-y border-line">
+        <dl className="max-w-xl divide-y divide-line border-[1.5px] border-rule bg-surface px-5">
           <Score label="Data quality" note="How complete and tidy your file is" value={outOf100(quality.overall_quality_score)} />
           <Score label="Checks passed" note={validation.passed ? "Nothing stopped the report" : "At least one check did not pass"} value={outOf100(validation.overall_validation_score)} />
           <Score
@@ -144,10 +148,10 @@ export default function ReportDashboard({ reportData }) {
       </Section>
 
       {columns.length > 0 && (
-        <details className="group mt-12 rounded-panel border border-line bg-surface">
+        <details className="group mt-12 border border-line-strong bg-surface">
           <summary className="flex list-none items-center justify-between gap-4 rounded-panel px-5 py-4 [&::-webkit-details-marker]:hidden">
             <span>
-              <span className="block font-medium text-ink">How your columns were read</span>
+              <span className="block text-lg font-semibold">How your columns were read</span>
               <span className="block text-sm text-ink-muted">
                 {[summary.rows != null && `${summary.rows.toLocaleString()} rows`, summary.columns != null && `${summary.columns} columns`]
                   .filter(Boolean).join(", ")}
@@ -162,20 +166,20 @@ export default function ReportDashboard({ reportData }) {
                 : "The AI model worked out what each column means. It does not change your numbers."}
             </p>
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="text-ink-muted">
-                  <tr className="border-b border-line">
-                    <th scope="col" className="py-2 pr-4 font-medium">Column</th>
-                    <th scope="col" className="py-2 pr-4 font-medium">Read as</th>
-                    <th scope="col" className="py-2 font-medium">Used in figures</th>
+              <table className="bill">
+                <thead>
+                  <tr>
+                    <th scope="col">Column</th>
+                    <th scope="col">Read as</th>
+                    <th scope="col">Used in figures</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-line">
+                <tbody>
                   {columns.map(([name, meta]) => (
                     <tr key={name}>
-                      <td className="py-2 pr-4 text-ink">{name}</td>
-                      <td className="py-2 pr-4 text-ink-secondary">{(meta?.semantic_tag || "unknown").replaceAll("_", " ")}</td>
-                      <td className="py-2 text-ink-secondary">{meta?.analysis_allowed === false ? "No" : "Yes"}</td>
+                      <td className="font-semibold">{name}</td>
+                      <td className="text-ink-secondary">{(meta?.semantic_tag || "unknown").replaceAll("_", " ")}</td>
+                      <td className="text-ink-secondary">{meta?.analysis_allowed === false ? "No" : "Yes"}</td>
                     </tr>
                   ))}
                 </tbody>

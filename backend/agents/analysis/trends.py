@@ -324,7 +324,7 @@ def _seasonality(df, schema_blueprint):
         if _has_meaningful_variation(quarterly_avg[rev_col]):
             fig, ax = plt.subplots(figsize=(6, 4))
             bars = ax.bar(quarterly_avg["quarter_name"], quarterly_avg[rev_col],
-                          color=COLORS["bars"][:4], alpha=0.88, width=0.5)
+                          color=COLORS["primary"], alpha=0.88, width=0.5)
             for bar, val in zip(bars, quarterly_avg[rev_col]):
                 ax.text(bar.get_x() + bar.get_width()/2, bar.get_height(),
                         humanize_number(val), ha="center", va="bottom", fontsize=9)

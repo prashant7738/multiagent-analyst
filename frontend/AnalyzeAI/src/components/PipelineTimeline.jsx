@@ -7,82 +7,38 @@ const RUNNING = "running";
 const DONE = "done";
 const ERROR = "error";
 
-/**
- * GOAL: someone should be able to explain what is happening to a colleague
- * by reading this screen. Six named stages, one line of plain language each,
- * live status and duration — a linear list instead of decorative cards.
- */
+const WORDS = { [PENDING]: "Waiting", [RUNNING]: "Working", [DONE]: "Done", [ERROR]: "Failed" };
+
+/** The steps of a report, written up line by line like a bill. The line being worked on is on the pink copy. */
 export default function PipelineTimeline({ agents, elapsedTotal }) {
+  const finished = agents.filter((agent) => agent.status === DONE).length;
   return (
-    <ol className="rounded-panel border border-line bg-surface" aria-label="Pipeline progress">
-      {agents.map((agent, i) => {
-        const running = agent.status === RUNNING;
-        const done = agent.status === DONE;
-        const error = agent.status === ERROR;
-        const pending = agent.status === PENDING;
-
-        return (
-          <li key={agent.id}>
-            <div className={cn("flex items-start gap-4 px-5 py-4", i > 0 && "border-t border-line")}>
-              {/* Status glyph */}
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-semibold",
-                  done && "border-success bg-success-subtle text-success",
-                  error && "border-danger bg-danger-subtle text-danger",
-                  running && "border-accent bg-accent-subtle text-accent-ink",
-                  pending && "border-line bg-raised text-ink-faint"
-                )}
-              >
-                {done ? <Check size={12} strokeWidth={1.75} /> : error ? <X size={12} strokeWidth={1.75} /> : i + 1}
-              </span>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex items-baseline justify-between gap-3">
-                  <h3
-                    className={cn(
-                      "font-heading text-base font-semibold",
-                      pending ? "text-ink-faint" : "text-ink"
-                    )}
-                  >
-                    {agent.name}
-                  </h3>
-                  <span className="tnum shrink-0 text-sm text-ink-muted">
-                    {agent.duration != null ? `${agent.duration}s` : running ? `${elapsedTotal}s elapsed` : ""}
-                  </span>
-                </div>
-
-                <p className={cn("mt-0.5 text-sm", pending ? "text-ink-faint" : "text-ink-muted")}>
-                  {agent.plain}
-                </p>
-
-                {/* Live output summary — the actual news from the backend */}
-                {agent.summary && (
-                  <p
-                    className={cn(
-                      "tnum mt-1 text-sm",
-                      error ? "text-danger" : "text-accent-ink"
-                    )}
-                  >
-                    {agent.summary}
-                  </p>
-                )}
-
-                {/* Indeterminate bar only while working — constant motion = linear easing */}
-                {running && (
-                  <div className="pipe-bar relative mt-2 h-0.5 overflow-hidden rounded-full bg-raised" />
-                )}
+    <div className="border-[1.5px] border-rule bg-surface">
+      <ol aria-label="Steps">
+        {agents.map((agent, i) => {
+          const { status } = agent;
+          return (
+            <li key={agent.id} className={cn("grid grid-cols-[3rem_1fr_auto] border-line transition-colors duration-200 [&+li]:border-t", status === RUNNING && "bg-copy")}>
+              <span aria-hidden="true" className="tnum border-r border-line py-3.5 text-center text-lg font-bold text-accent-ink">{i + 1}</span>
+              <div className="min-w-0 px-4 py-3.5">
+                <h2 className={cn("text-lg font-semibold", status === PENDING && "text-ink-muted")}>{agent.name}</h2>
+                <p className="text-ink-muted">{agent.plain}</p>
+                {agent.summary && <p className={cn("tnum mt-0.5 font-medium", status === ERROR ? "text-danger" : "text-accent-ink")}>{agent.summary}</p>}
               </div>
-
-              <span className="sr-only">
-                {running ? "Working" : error ? "Failed" : done ? "Done" : "Waiting"}
+              <span className="tnum flex items-start gap-2 px-4 py-4 text-ink-muted">
+                {status === RUNNING && <span className="working font-medium text-ink">Working</span>}
+                {status === DONE && <>{agent.duration != null && `${agent.duration}s`}<Check size={20} strokeWidth={2.5} aria-hidden="true" className="text-success" /></>}
+                {status === ERROR && <X size={20} strokeWidth={2.5} aria-hidden="true" className="text-danger" />}
+                {status !== RUNNING && <span className="sr-only">{WORDS[status]}</span>}
               </span>
-            </div>
-          </li>
-        );
-      })}
-    </ol>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="tnum flex justify-between border-t-[1.5px] border-rule px-4 py-3 font-bold">
+        <span>{finished} of {agents.length} steps done</span><span>{elapsedTotal}s</span>
+      </p>
+    </div>
   );
 }
 

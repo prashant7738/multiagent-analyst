@@ -16,17 +16,17 @@ import hashlib
 import re
 
 PALETTE = {
-    "primary":   "#A0522D",   # sienna/amber-700 — matches the report's --accent-hover
-    "secondary": "#16A34A",
-    "accent":    "#DC2626",
-    "warning":   "#D97706",
-    "purple":    "#7C3AED",
+    "primary":   "#3A52C4",   # carbon-copy blue, the report's bar colour
+    "secondary": "#1A2142",
+    "accent":    "#C2356B",
+    "warning":   "#A88400",
+    "purple":    "#2B8FB0",
 }
 # Categorical series colors (same order/feel as the legacy agent_4 palette).
-# Leads with the brand's amber family before falling back to the wider set.
+# The first four were checked together for colour blindness and contrast on white.
 CHART_COLORS = [
-    "#A0522D", "#D97706", "#16A34A", "#DC2626", "#7C3AED",
-    "#0891B2", "#DB2777", "#65A30D", "#EA580C", "#4F46E5",
+    "#3A52C4", "#C2356B", "#A88400", "#2B8FB0", "#1A2142",
+    "#8F5AA8", "#3F7D58", "#8A93B2", "#7A2E4D", "#5F7FE0",
 ]
 SEVERITY = {"good": "#16a34a", "warn": "#d97706", "bad": "#dc2626"}
 

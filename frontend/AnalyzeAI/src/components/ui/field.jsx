@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 export function Field({ label, htmlFor, help, error, children }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={htmlFor} className="text-sm font-medium text-ink">
+      <label htmlFor={htmlFor} className="text-sm font-semibold text-ink">
         {label}
       </label>
       {help && <p className="text-sm leading-relaxed text-ink-muted">{help}</p>}
@@ -24,9 +24,9 @@ export function Field({ label, htmlFor, help, error, children }) {
 
 export const inputClass = ({ invalid } = {}) =>
   cn(
-    "w-full rounded-control border bg-raised px-3 py-2.5 text-sm text-ink",
+    "w-full rounded-control border bg-surface px-3 py-2.5 text-base text-ink",
     "placeholder:text-ink-faint outline-none transition-colors duration-150",
     invalid
       ? "border-danger focus:border-danger"
-      : "border-line hover:border-line-strong focus:border-accent"
+      : "border-line-strong hover:border-rule focus:border-accent"
   );

@@ -15,11 +15,11 @@ export default function RunSettings({ config, onChange }) {
   const active = PROFILES.find((p) => p.value === config.preprocessingProfile) || PROFILES[1];
 
   return (
-    <details className="group rounded-panel border border-line bg-surface">
+    <details className="group border border-line-strong bg-surface">
       <summary className="flex list-none items-center justify-between gap-4 rounded-panel px-5 py-4 [&::-webkit-details-marker]:hidden">
         <span>
           <span className="block text-sm font-medium text-ink">Checking settings</span>
-          <span className="block text-sm text-ink-muted">{active.label}. Most files need no changes here.</span>
+          <span className="block text-sm text-ink-muted">{active.label}. Most files need no changes here</span>
         </span>
         <ChevronDown size={18} aria-hidden="true" className="shrink-0 text-ink-muted transition-transform duration-200 group-open:rotate-180" />
       </summary>

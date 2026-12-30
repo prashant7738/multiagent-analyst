@@ -107,8 +107,9 @@ def get_plot(
     file_path: str,
     sig: str | None = Query(default=None),
     settings: Settings = Depends(get_settings),
-) -> FileResponse:
-    """Serve a generated chart PNG from the charts directory.
+    manager: JobManager = Depends(get_job_manager),
+) -> Response:
+    """Serve a generated chart PNG from the charts directory, or the copy stored with its job.
 
     Charts may live flat in ``outputs/charts`` or in per-job subfolders
     (``outputs/charts/<job_id>/…``); both resolve here. ``<img>`` tags can't send
@@ -124,11 +125,13 @@ def get_plot(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid filename.")
 
     resolved = _resolve_within(settings.charts_dir, Path(file_path))
-    if not resolved.exists() or not resolved.is_file():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Chart not found: {file_path}")
+    headers = {"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"}
+    if resolved.is_file():
+        return FileResponse(path=resolved, media_type="image/png", headers=headers)
 
-    return FileResponse(
-        path=resolved,
-        media_type="image/png",
-        headers={"Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff"},
-    )
+    # Hosts may clear local files on restart. Charts live in a folder named after their job.
+    job = manager.get_job(file_path.split("/", 1)[0]) if "/" in file_path else None
+    image = report_store.unpack_chart(job.state, file_path) if job else None
+    if image is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Chart not found: {file_path}")
+    return Response(content=image, media_type="image/png", headers=headers)

@@ -1,19 +1,21 @@
 """Reports, one-month files and two-part chat questions: regressions seen on the live site."""
 import tempfile
 import unittest
+from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import pandas as pd
 from fastapi import HTTPException
+from PIL import Image
 
 from agents.agent_1 import _analyze_column_distribution
 from agents.agent_5 import ValidationLedger, _check_stats_numeric_sanity
 from agents.analysis import distributions
 from api.routes import reports as reports_routes
-from api.services import chat_service, report_store
-from api.services.job_manager import Job
+from api.services import chat_service, report_store, tickets
+from api.services.job_manager import Job, JobManager
 
 
 class TestOneMonthFile(unittest.TestCase):
@@ -73,6 +75,52 @@ class TestStoredReport(unittest.TestCase):
             with self.assertRaises(HTTPException) as caught:
                 self._download(state)
             self.assertIn(words, caught.exception.detail)
+
+
+class TestStoredCharts(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.charts = Path(self.tmp.name)
+        (self.charts / "job-1").mkdir()
+        buffer = BytesIO()
+        Image.new("RGB", (40, 30), "#3a52c4").save(buffer, format="PNG")
+        self.name = "job-1/a chart.png"
+        (self.charts / self.name).write_bytes(buffer.getvalue())
+        self.copies = report_store.pack_charts([self.name, "job-1/never-made.png"], self.charts)
+
+    def _get(self, name, sig=None):
+        jobs = {"job-1": Job(job_id="job-1", user_id="u1", state={report_store.CHARTS_KEY: self.copies})}
+        return reports_routes.get_plot(
+            name, sig=sig or tickets.issue(tickets.plot_scope(name), 60),
+            settings=SimpleNamespace(charts_dir=self.charts), manager=SimpleNamespace(get_job=jobs.get))
+
+    def test_a_chart_is_served_after_its_file_is_gone(self):
+        (self.charts / self.name).unlink()
+        response = self._get(self.name)
+        self.assertEqual(response.media_type, "image/png")
+        with Image.open(BytesIO(response.body)) as image:
+            self.assertEqual((image.size, image.convert("RGB").getpixel((5, 5))), ((40, 30), (58, 82, 196)))
+
+    def test_a_stored_chart_still_needs_its_signed_link(self):
+        (self.charts / self.name).unlink()
+        for sig in ("wrong", tickets.issue(tickets.plot_scope("job-1/other.png"), 60)):
+            with self.assertRaises(HTTPException) as caught:
+                self._get(self.name, sig)
+            self.assertEqual(caught.exception.status_code, 401)
+
+    def test_unknown_charts_are_not_found(self):
+        for name in ("job-1/never-made.png", "job-2/x.png", "x.png"):
+            with self.assertRaises(HTTPException) as caught:
+                self._get(name)
+            self.assertEqual(caught.exception.status_code, 404)
+
+    def test_charts_made_in_chat_are_added_to_the_stored_ones(self):
+        manager = JobManager()
+        job = manager.create_job("sales.csv", "sales.csv", user_id="u1")
+        job.state = {"report_path": "r.pdf", report_store.CHARTS_KEY: {"a": "1"}}
+        manager.add_state(job.job_id, report_store.CHARTS_KEY, {"b": "2"})
+        self.assertEqual(manager.get_job(job.job_id).state, {"report_path": "r.pdf", report_store.CHARTS_KEY: {"a": "1", "b": "2"}})
 
 
 class TestTwoPartQuestions(unittest.TestCase):

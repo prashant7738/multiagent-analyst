@@ -163,9 +163,9 @@ def build_echarts_option(spec: dict) -> dict:
         if all(box.get(k) is not None for k in ("lo", "hi")):
             mark_area = {
                 "silent": True,
-                "itemStyle": {"color": "rgba(22,163,74,0.08)"},
+                "itemStyle": {"color": "rgba(58,82,196,0.08)"},
                 "label": {"show": True, "position": "insideTop", "fontSize": 9,
-                          "color": "#16a34a", "formatter": "middle half of records"},
+                          "color": "#3a52c4", "formatter": "middle half of records"},
                 "data": [[{"coord": [box["lo"], 0]}, {"coord": [box["hi"], 0]}]],
             }
         mark_lines = []
@@ -228,7 +228,7 @@ def build_echarts_option(spec: dict) -> dict:
                           "splitArea": {"show": True}},
                 "visualMap": {"min": 0, "max": vmax, "calculable": False, "orient": "horizontal",
                               "left": "center", "bottom": 6, "itemHeight": 60,
-                              "inRange": {"color": ["#fef3c7", "#d97706"]},
+                              "inRange": {"color": ["#e6eafb", "#3a52c4"]},
                               "textStyle": {"fontSize": 9, "color": "#000000"}},
                 "series": [{"type": "heatmap", "data": series_data,
                             "label": {"show": vmax <= 200, "fontSize": 9},

@@ -2,15 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/logo.png" />
+    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
     <link rel="apple-touch-icon" href="/logo.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>AnalyzeAI — Clear daily sales reports for small shops</title>
     <script>
-      // Apply saved theme before first paint (dark is the default).
+      // Apply the saved theme before first paint (light is the default).
       (function () {
         try {
-          var light = localStorage.getItem("analyzeai_theme") === "light";
+          var light = localStorage.getItem("analyzeai_theme_choice") !== "dark";
           document.documentElement.classList.add(light ? "theme-light" : "dark");
         } catch (e) {}
       })();

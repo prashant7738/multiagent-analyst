@@ -1,55 +1,47 @@
 @import "tailwindcss";
-@import "@fontsource-variable/space-grotesk";
-@import "@fontsource-variable/dm-sans";
+@import "@fontsource-variable/anek-latin/wdth.css";
+@import "@fontsource-variable/anek-devanagari";
 
 /* Configure Tailwind to use 'dark' class for dark mode selector */
 @config "../tailwind.config.ts";
 
-/* ─────────────────────────────────────────────────────────────────────────────
-   AnalyzeAI design tokens (Tailwind v4, CSS-first)
+/* AnalyzeAI design tokens (Tailwind v4, CSS-first)
 
-   Color roles are semantic and theme-flippable: components never hardcode
-   black/white opacities. Dark is the default canvas; `.theme-light` on <html>
-   flips every role.
-
-   Motion tokens follow Kowalski conventions:
-   - enter/exit → ease-out-quart, on-screen movement → ease-inout-quart
-   - UI durations ≤ 300ms; press feedback ~160ms
-   - everything respects prefers-reduced-motion
-   ────────────────────────────────────────────────────────────────────────────*/
+   The look comes from a shop's bill book: a white top copy, the pink carbon copy under it,
+   and carbon-paper blue for the ruling and the ink. Pink always means "the second copy":
+   it marks the total that was added up again. Light is the default, for a shop counter by day.
+   Anek is drawn for Latin and Devanagari, so Nepali item names sit well beside English. */
 
 @theme inline {
-  /* Type system: DM Sans body, Space Grotesk display */
-  --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: "Space Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Anek Latin Variable", "Anek Devanagari Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
 
-  /* Type scale — weight/size carry hierarchy, not color.
-     Body sizes tuned up one notch (16px base) for long reading sessions. */
-  --text-xs: 0.8125rem;
-  --text-xs--line-height: 1.55;
-  --text-sm: 0.875rem;
-  --text-sm--line-height: 1.6;
-  --text-base: 1rem;
-  --text-base--line-height: 1.65;
-  --text-lg: 1.125rem;
-  --text-lg--line-height: 1.6;
+  /* Anek runs small for its size, so the scale starts a step up. */
+  --text-xs: 0.9375rem;
+  --text-xs--line-height: 1.45;
+  --text-sm: 1rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 1.0625rem;
+  --text-base--line-height: 1.55;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.5;
   --text-xl: 1.3125rem;
   --text-xl--line-height: 1.4;
   --text-2xl: 1.5rem;
   --text-2xl--line-height: 1.35;
-  --text-2xl--letter-spacing: -0.015em;
+  --text-2xl--letter-spacing: -0.005em;
   --text-3xl: 1.875rem;
   --text-3xl--line-height: 1.25;
-  --text-3xl--letter-spacing: -0.02em;
+  --text-3xl--letter-spacing: -0.005em;
   --text-4xl: 2.375rem;
   --text-4xl--line-height: 1.15;
-  --text-4xl--letter-spacing: -0.025em;
+  --text-4xl--letter-spacing: -0.005em;
   --text-5xl: 3rem;
   --text-5xl--line-height: 1.08;
-  --text-5xl--letter-spacing: -0.03em;
+  --text-5xl--letter-spacing: -0.015em;
   --text-6xl: 3.75rem;
   --text-6xl--line-height: 1.05;
-  --text-6xl--letter-spacing: -0.03em;
+  --text-6xl--letter-spacing: -0.015em;
 
   /* Semantic color roles → utilities like bg-canvas, text-ink, border-line */
   --color-canvas: var(--canvas);
@@ -72,64 +64,77 @@
   --color-danger: var(--danger);
   --color-danger-subtle: var(--danger-subtle);
 
+  --color-rule: var(--rule);
+  --color-copy: var(--copy);
+  --color-copy-line: var(--copy-line);
+  --color-best: var(--best);
+  --color-field: var(--field);
+
   /* Motion tokens */
   --ease-out-quart: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-inout-quart: cubic-bezier(0.77, 0, 0.175, 1);
 
-  /* Shape: one documented radius rule — controls 10px, cards/panels 16px,
-     pills only for status chips and avatars */
-  --radius-control: 0.625rem;
-  --radius-panel: 1rem;
+  /* Shape: controls are softly rounded, paper is cut square */
+  --radius-control: 0.375rem;
+  --radius-panel: 0.125rem;
 }
 
-/* ── Dark theme (default) ────────────────────────────────────────────────────*/
 :root {
-  --canvas: oklch(0.155 0.005 260);        /* near-black, slightly cool   */
-  --surface: oklch(0.195 0.005 260);       /* cards                       */
-  --raised: oklch(0.235 0.005 260);        /* nested rows / inputs        */
-  --line: oklch(1 0 0 / 9%);
-  --line-strong: oklch(1 0 0 / 16%);
-  --ink: oklch(0.96 0.002 260);
-  --ink-secondary: oklch(0.78 0.004 260);
-  --ink-muted: oklch(0.7 0.006 260);
-  --ink-faint: oklch(0.63 0.006 260);
-  --accent: oklch(0.54 0.17 256);          /* single accent; AA under white text */
-  --accent-hover: oklch(0.48 0.17 256);
-  --accent-subtle: oklch(0.62 0.16 256 / 14%);
-  --accent-ink: oklch(0.79 0.1 252);       /* accent-tinted text on dark  */
-  --success: oklch(0.72 0.15 163);
-  --success-subtle: oklch(0.72 0.15 163 / 12%);
-  --warning: oklch(0.8 0.13 85);
-  --warning-subtle: oklch(0.8 0.13 85 / 12%);
-  --danger: oklch(0.68 0.19 25);
-  --danger-subtle: oklch(0.68 0.19 25 / 10%);
-
-  color-scheme: dark;
+  --canvas: #eef0f7;
+  --surface: #ffffff;
+  --raised: #f3f5fb;
+  --line: #d3d8e8;
+  --line-strong: #8790b3;
+  --rule: #2c3f9f;            /* bill ruling */
+  --ink: #1a2142;
+  --ink-secondary: #3d4669;
+  --ink-muted: #555e80;
+  --ink-faint: #626b8c;
+  --accent: #2c3f9f;
+  --accent-hover: #22327f;
+  --accent-subtle: #e4e8fa;
+  --accent-ink: #2c3f9f;
+  --bar: #3a52c4;
+  --best: #c2356b;
+  --copy: #fbdfe7;
+  --copy-line: #e3a0b4;
+  --field: #2c3f9f;
+  --success: #17683f;
+  --success-subtle: #e2f2e9;
+  --warning: #7a5600;
+  --warning-subtle: #fbf1d3;
+  --danger: #b3202e;
+  --danger-subtle: #fce9ea;
+  color-scheme: light;
 }
 
-/* ── Light theme ────────────────────────────────────────────────────────────*/
-html.theme-light {
-  --canvas: oklch(0.975 0.003 260);
-  --surface: #ffffff;
-  --raised: oklch(0.955 0.003 260);
-  --line: oklch(0.24 0.01 260 / 11%);
-  --line-strong: oklch(0.24 0.01 260 / 20%);
-  --ink: oklch(0.22 0.01 260);
-  --ink-secondary: oklch(0.38 0.01 260);
-  --ink-muted: oklch(0.46 0.01 260);
-  --ink-faint: oklch(0.52 0.01 260);
-  --accent: oklch(0.5 0.17 256);
-  --accent-hover: oklch(0.43 0.16 256);
-  --accent-subtle: oklch(0.5 0.17 256 / 9%);
-  --accent-ink: oklch(0.45 0.16 256);
-  --success: oklch(0.47 0.12 158);
-  --success-subtle: oklch(0.55 0.14 158 / 10%);
-  --warning: oklch(0.49 0.11 70);
-  --warning-subtle: oklch(0.62 0.14 70 / 12%);
-  --danger: oklch(0.51 0.19 27);
-  --danger-subtle: oklch(0.55 0.2 27 / 8%);
-
-  color-scheme: light;
+html.dark {
+  --canvas: #12162a;
+  --surface: #1a2039;
+  --raised: #232a47;
+  --line: #323a5c;
+  --line-strong: #69739e;
+  --rule: #7384dc;
+  --ink: #eef0fb;
+  --ink-secondary: #c8cde4;
+  --ink-muted: #a6adcb;
+  --ink-faint: #959dbe;
+  --accent: #4a5ed3;
+  --accent-hover: #5a6de0;
+  --accent-subtle: #28315a;
+  --accent-ink: #aab7fb;
+  --bar: #7f93f5;
+  --best: #ee7c9f;
+  --copy: #44233a;
+  --copy-line: #87506c;
+  --field: #243383;
+  --success: #6fce9d;
+  --success-subtle: #1b3a35;
+  --warning: #e8c466;
+  --warning-subtle: #3a3322;
+  --danger: #ff9aa2;
+  --danger-subtle: #432432;
+  color-scheme: dark;
 }
 
 @layer base {
@@ -150,6 +155,8 @@ html.theme-light {
   body {
     background-color: var(--canvas);
     color: var(--ink);
+    font-size: 1.0625rem;
+    line-height: 1.55;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -163,6 +170,9 @@ html.theme-light {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
     border-radius: 2px;
+  }
+  .on-field :focus-visible {
+    outline-color: white;
   }
 
   /* Tailwind v4 Preflight no longer forces cursor:pointer on buttons — restore
@@ -214,18 +224,56 @@ html.theme-light {
   }
 }
 
-/* ── Shared primitives ──────────────────────────────────────────────────────*/
+/* ── Paper ──────────────────────────────────────────────────────────────────*/
 
-/* Indeterminate pipeline bar — linear, constant motion per easing rules      */
-@keyframes pipe-indeterminate {
-  0% { inset-inline-start: -40%; width: 40%; }
-  100% { inset-inline-start: 100%; width: 40%; }
+/* Torn along the perforation: a row of half holes across the top edge. */
+.torn {
+  mask: radial-gradient(circle at 50% 0, transparent 3px, black 3.6px) 0 0 / 12px 100%;
 }
-.pipe-bar::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  animation: pipe-indeterminate 1.6s ease-in-out infinite;
-  background: var(--accent);
-  border-radius: inherit;
+
+/* A table ruled like a page of a bill book. */
+.bill {
+  width: 100%;
+  border: 1.5px solid var(--rule);
+  border-collapse: collapse;
+  background: var(--surface);
+  font-variant-numeric: tabular-nums;
+}
+.bill :is(th, td) {
+  padding: 0.5rem 0.75rem;
+  text-align: start;
+  vertical-align: top;
+}
+.bill thead th {
+  border-bottom: 1.5px solid var(--rule);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.bill :is(th, td) + :is(th, td):not(.plot) {
+  border-inline-start: 1px solid var(--line);
+}
+.bill tbody tr + tr > * {
+  border-top: 1px solid var(--line);
+}
+.bill tfoot > tr > * {
+  border-top: 1.5px solid var(--rule);
+  font-weight: 700;
+}
+.bill .amount {
+  text-align: end;
+  white-space: nowrap;
+}
+
+/* The pink copy slides out from under the white one, once. */
+@keyframes copy-out {
+  from { transform: translate(0, 0) rotate(0deg); }
+}
+.copy-out {
+  animation: copy-out 700ms var(--ease-inout-quart) 250ms backwards;
+}
+@keyframes working {
+  50% { opacity: 0.35; }
+}
+.working {
+  animation: working 1.4s ease-in-out infinite;
 }

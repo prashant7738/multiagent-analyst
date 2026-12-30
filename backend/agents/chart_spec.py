@@ -36,6 +36,8 @@ CHART_TYPES = frozenset({
 SECTION_BY_FAMILY = {
     "sales_by_day": "direction",
     "sales_by_weekday": "direction",
+    "sales_by_item": "what_matters",
+    "sales_by_payment": "what_matters",
     "dimension_ranking": "what_matters",
     "pareto": "what_matters",
     "distribution": "shape",

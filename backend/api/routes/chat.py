@@ -10,7 +10,7 @@ from api.config import Settings, get_settings
 from api.models.schemas import AuthUser, ChatAskRequest, ChatMessage, ChatResponse
 from api.routes.auth import get_current_user
 from api.routes.settings import get_user_settings_store
-from api.services import tickets
+from api.services import report_store, tickets
 from api.services.chat_service import ask_question, build_fallback_chat_response
 from api.services.job_manager import JobManager, get_job_manager
 from api.services.request_context import set_api_key_overrides, set_current_user_id
@@ -106,6 +106,10 @@ def ask_dataset_question(
         outcome["answer"] = (
             f"{outcome['answer']}\n\n(An internal chat error occurred, so I used the fallback answer path instead.)"
         )
+
+    if outcome.get("chart"):
+        name = outcome["chart"]["url"].removeprefix("/plots/")
+        manager.add_state(job_id, report_store.CHARTS_KEY, report_store.pack_charts([name], settings.charts_dir))
 
     user_message = {"role": "user", "content": payload.question, "chart": None}
     assistant_message = {

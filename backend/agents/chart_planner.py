@@ -113,7 +113,7 @@ def _tokenize(col: str) -> list[str]:
 
 def _primary_metric(df, schema_blueprint):
     """The headline numeric metric: explicit revenue tag first, then best-variance."""
-    numeric = _numeric_cols(df, schema_blueprint)
+    numeric = [col for col in _numeric_cols(df, schema_blueprint) if not _is_date_derived(col)]
     if not numeric:
         return None
     sales_column = (schema_blueprint.get("__metadata__") or {}).get("sales_amount_column")

@@ -5,20 +5,13 @@ import Button from "@/components/ui/button";
 
 export default function NotFoundPage() {
   return (
-    <AppLayout size="content">
-      <div className="flex flex-col items-start gap-4 py-24">
-        <p className="text-sm text-ink-muted">404</p>
-        <h1 className="font-heading text-4xl font-bold tracking-tight text-ink">
-          This page doesn&apos;t exist.
-        </h1>
-        <p className="max-w-md text-base text-ink-muted">
-          The link may be old, or the analysis it pointed to was never created.
-        </p>
-        <div className="mt-2 flex gap-3">
-          <Button onClick={() => (window.location.href = "/")}>Go home</Button>
-          <Button variant="secondary" as={Link} to="/analyze">
-            New analysis
-          </Button>
+    <AppLayout size="content" className="flex flex-col justify-center">
+      <div className="torn bg-copy px-6 pb-8 pt-10 sm:px-10">
+        <h1 className="text-4xl font-bold">This page does not exist</h1>
+        <p className="mt-2 max-w-[44ch] text-lg text-ink-secondary">The link may be old, or the report may have been deleted.</p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Button as={Link} to="/">Go to the home page</Button>
+          <Button variant="secondary" as={Link} to="/history">Your reports</Button>
         </div>
       </div>
     </AppLayout>

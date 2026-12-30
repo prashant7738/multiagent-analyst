@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils";
  */
 const buttonVariants = cva(
   cn(
-    "pressable inline-flex items-center justify-center rounded-control font-medium",
+    "pressable inline-flex items-center justify-center rounded-control font-semibold",
     "transition-colors duration-150 cursor-pointer select-none",
     "disabled:cursor-not-allowed disabled:pointer-events-none"
   ),
@@ -20,14 +20,15 @@ const buttonVariants = cva(
         primary:
           "bg-accent text-white hover:bg-accent-hover disabled:bg-raised disabled:text-ink-muted",
         secondary:
-          "border border-line-strong text-ink hover:border-ink-muted disabled:text-ink-faint",
+          "border border-line-strong bg-surface text-ink hover:border-rule hover:bg-accent-subtle disabled:text-ink-faint",
         ghost: "text-ink-secondary hover:text-ink hover:bg-raised",
+        paper: "bg-white text-[#22327f] hover:bg-[#fbdfe7]",
         danger: "border border-danger text-danger hover:bg-danger-subtle disabled:opacity-60",
       },
       size: {
         sm: "h-8 px-3 text-xs gap-1.5",
         md: "h-10 px-4 text-sm gap-2",
-        lg: "h-12 px-6 text-base gap-2",
+        lg: "h-12 px-6 text-lg gap-2",
       },
     },
     defaultVariants: { variant: "primary", size: "md" },

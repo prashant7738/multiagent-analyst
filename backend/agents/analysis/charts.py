@@ -17,6 +17,10 @@ warnings.filterwarnings("ignore")
 # here too so standalone/CLI pipeline runs aren't noisy either.
 logging.getLogger("matplotlib.category").setLevel(logging.WARNING)
 
+plt.rcParams.update({"axes.spines.top": False, "axes.spines.right": False, "axes.edgecolor": "#8a93b2",
+                     "axes.labelcolor": "#1a2142", "xtick.color": "#4a5273", "ytick.color": "#4a5273",
+                     "text.color": "#1a2142"})
+
 CHARTS_DIR = "outputs/charts"
 os.makedirs(CHARTS_DIR, exist_ok=True)
 
@@ -46,13 +50,13 @@ def _clear_chart_dir():
 
 # ── palette ───────────────────────────────────────────────────────────────────
 COLORS = {
-    "primary":   "#A0522D",   # sienna/amber-700 — matches the report's --accent-hover
-    "secondary": "#16A34A",
-    "accent":    "#DC2626",
-    "warning":   "#D97706",
-    "purple":    "#7C3AED",
-    "bars":      ["#A0522D", "#D97706", "#16A34A", "#DC2626", "#7C3AED",
-                  "#0891B2", "#DB2777", "#65A30D", "#EA580C", "#4F46E5"],
+    "primary":   "#3A52C4",   # carbon-copy blue, the report's bar colour
+    "secondary": "#1A2142",
+    "accent":    "#C2356B",
+    "warning":   "#A88400",
+    "purple":    "#2B8FB0",
+    "bars":      ["#3A52C4", "#C2356B", "#A88400", "#2B8FB0", "#1A2142",
+    "#8F5AA8", "#3F7D58", "#8A93B2", "#7A2E4D", "#5F7FE0"],
 }
 
 # Hard cap on chart output dimensions, enforced once at the single save

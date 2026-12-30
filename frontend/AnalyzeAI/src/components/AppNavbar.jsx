@@ -4,17 +4,18 @@ import { Menu, X } from "lucide-react";
 import Button from "@/components/ui/button";
 import LLMHealthIndicator from "@/components/LLMHealthIndicator";
 import ThemeToggle from "@/components/ThemeToggle";
+import Wordmark from "@/components/Wordmark";
 import { useAuth } from "@/contexts/AuthContext";
 
 const NAV_ITEMS = [
   { label: "Home", to: "/" },
-  { label: "Analyze", to: "/analyze" },
-  { label: "History", to: "/history" },
+  { label: "New report", to: "/analyze" },
+  { label: "Your reports", to: "/history" },
 ];
 
 const linkClass = ({ isActive }) =>
-  `rounded-control px-3 py-2 text-sm font-medium transition-colors ${
-    isActive ? "bg-accent-subtle text-accent-ink" : "text-ink-secondary hover:bg-raised hover:text-ink"
+  `rounded-control px-3 py-2 text-base font-medium underline-offset-8 decoration-2 transition-colors ${
+    isActive ? "text-accent-ink underline" : "text-ink-secondary hover:bg-raised hover:text-ink"
   }`;
 
 export default function AppNavbar() {
@@ -26,14 +27,14 @@ export default function AppNavbar() {
   const signOut = () => { close(); logout(); navigate("/"); };
 
   return (
-    <header className="sticky top-0 z-50 border-b border-line bg-canvas">
+    <header className="sticky top-0 z-50 border-b-[1.5px] border-rule bg-surface">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4 sm:px-6">
-        <Link to="/" className="shrink-0 font-heading text-lg font-bold tracking-tight text-ink">
-          Analyze<span className="text-accent-ink">AI</span>
+        <Link to="/" className="shrink-0 text-ink">
+          <Wordmark />
         </Link>
 
         <nav className="hidden items-center gap-1 md:flex" aria-label="Primary">
-          {NAV_ITEMS.map((item) => <NavLink key={item.to} to={item.to} end={item.to === "/"} className={linkClass}>{item.label}</NavLink>)}
+          {NAV_ITEMS.map((item) => <NavLink key={item.to} to={item.to} end className={linkClass}>{item.label}</NavLink>)}
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
@@ -70,7 +71,7 @@ export default function AppNavbar() {
             <NavLink key={item.to} to={item.to} end={item.to === "/"} onClick={close} className={linkClass}>{item.label}</NavLink>
           ))}
           {user && (
-            <button type="button" onClick={signOut} className="rounded-control px-3 py-2 text-left text-sm font-medium text-ink-secondary hover:bg-raised">Log out</button>
+            <button type="button" onClick={signOut} className="rounded-control px-3 py-2 text-left text-base font-medium text-ink-secondary hover:bg-raised">Log out</button>
           )}
         </nav>
       )}

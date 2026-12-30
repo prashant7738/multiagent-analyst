@@ -39,8 +39,8 @@ export default function LoginPage() {
 
   return (
     <AppLayout size="form" className="flex flex-col justify-center">
-      <h1 className="text-3xl font-bold">Welcome back</h1>
-      <p className="mt-2 text-ink-secondary">Sign in to see your reports or start a new one.</p>
+      <h1 className="text-4xl font-bold">Sign in</h1>
+      <p className="mt-2 text-ink-secondary">See your reports or make a new one.</p>
 
       <form onSubmit={handleSubmit} noValidate className="mt-8 flex flex-col gap-5">
         <Field label="Email" htmlFor="login-email">

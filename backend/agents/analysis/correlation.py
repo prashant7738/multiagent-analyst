@@ -4,6 +4,7 @@ import re
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
+from matplotlib.colors import LinearSegmentedColormap
 
 from agents.analysis.charts import COLORS, _save
 from agents.analysis.columns import _is_date_derived, _numeric_cols, _slug
@@ -210,7 +211,7 @@ def _correlation(df, schema_blueprint):
     # the heatmap when at least one pair shows a real relationship.
     if max_abs_r >= CORRELATION_HEATMAP_MIN_R:
         fig, ax = plt.subplots(figsize=(max(6, len(cols)), max(5, len(cols)-1)))
-        im = ax.imshow(pearson.values, cmap="RdYlGn", vmin=-1, vmax=1, aspect="auto")
+        im = ax.imshow(pearson.values, cmap=LinearSegmentedColormap.from_list("both_ways", ["#c2356b", "#f3f4f9", "#3a52c4"]), vmin=-1, vmax=1, aspect="auto")
         plt.colorbar(im, ax=ax, shrink=0.8)
         ax.set_xticks(range(len(cols)))
         ax.set_yticks(range(len(cols)))

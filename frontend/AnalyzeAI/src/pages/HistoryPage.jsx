@@ -25,12 +25,12 @@ export default function HistoryPage() {
     <AppLayout size="wide">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Your analyses</h1>
+          <h1 className="text-4xl font-bold">Your reports</h1>
           <p className="mt-1 text-ink-secondary">
-            {loading ? "Loading…" : jobs.length === 0 ? "Finished reports are kept here." : `${jobs.length} in total, ${doneCount} complete`}
+            {loading ? "Loading…" : jobs.length === 0 ? "Finished reports are kept here." : `${jobs.length} in total, ${doneCount} ready`}
           </p>
         </div>
-        <Button as={Link} to="/analyze"><Plus size={16} aria-hidden="true" /> New analysis</Button>
+        <Button as={Link} to="/analyze"><Plus size={16} aria-hidden="true" /> New report</Button>
       </div>
 
       {error && <p role="alert" className="mt-6 text-sm text-danger">{error}</p>}
@@ -47,7 +47,7 @@ export default function HistoryPage() {
             className={`${inputClass()} sm:w-44`}
           >
             <option value="all">Any status</option>
-            <option value="done">Complete</option>
+            <option value="done">Ready</option>
             <option value="running">Running</option>
             <option value="error">Failed</option>
             <option value="cancelled">Cancelled</option>
@@ -62,11 +62,11 @@ export default function HistoryPage() {
           <JobList jobs={filteredJobs} onDelete={(id) => removeJob(id).catch(() => {})} deletingIds={deletingIds} />
         ) : jobs.length > 0 ? (
           <div className="py-12 text-center">
-            <p className="text-ink-secondary">No analysis matches your search.</p>
+            <p className="text-ink-secondary">No report matches your search</p>
             <Button variant="ghost" className="mt-3" onClick={() => { setSearchQuery(""); setStatusFilter("all"); }}>Show all</Button>
           </div>
         ) : !error && (
-          <p className="mt-6 rounded-panel border border-dashed border-line-strong px-6 py-12 text-center text-ink-secondary">
+          <p className="mt-6 torn bg-copy px-6 py-14 text-lg text-center text-ink-secondary">
             Nothing here yet. Upload a sales file to make your first report.
           </p>
         )}

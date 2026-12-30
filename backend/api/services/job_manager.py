@@ -400,6 +400,16 @@ class JobManager:
         self._persist_fields(job, "chat_history", "updated_at")
         return job
 
+    def add_state(self, job_id: str, key: str, values: dict[str, Any]) -> None:
+        """Merge ``values`` into the dict saved under ``key`` in the job's final state."""
+        job = self.get_job(job_id)
+        if job is None or not values:
+            return
+        with job.condition:
+            job.state = {**(job.state or {}), key: {**((job.state or {}).get(key) or {}), **values}}
+            job.updated_at = _utcnow()
+        self._persist_fields(job, "state", "updated_at")
+
     def get_chat_history(self, job_id: str) -> list[dict[str, Any]]:
         job = self.get_job(job_id)
         if job is None:

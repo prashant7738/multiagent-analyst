@@ -21,10 +21,10 @@ export default function ConfirmDialog({ open, title, children, confirmLabel, onC
       aria-labelledby={titleId}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-panel border border-line-strong bg-surface p-0 text-ink backdrop:bg-black/60"
+      className="m-auto w-[min(28rem,calc(100vw-2rem))] rounded-control border-[1.5px] border-rule bg-surface p-0 text-ink backdrop:bg-black/60"
     >
       <div className="p-6">
-        <h2 id={titleId} className="text-lg font-semibold">{title}</h2>
+        <h2 id={titleId} className="text-xl font-bold">{title}</h2>
         <div className="mt-2 text-sm text-ink-secondary [overflow-wrap:anywhere]">{children}</div>
         <div className="mt-6 flex justify-end gap-3">
           <Button variant="secondary" onClick={onClose}>Cancel</Button>

@@ -1,1332 +1,319 @@
+{#- One document for screen and paper: a letterhead, the answer, the figures behind it, then how it was checked. -#}
+{% set sales = facts.sales %}
+{% macro money(value) %}{{ '{:,.2f}'.format(value) }}{% endmacro %}
+{% macro share(value) %}{% if value is not none %}{{ value }}%{% else %}&ndash;{% endif %}{% endmacro %}
+{% macro bar_table(rows, name, amount, show_share=true, best_first=true) %}
+{% set most = rows | rejectattr('rest') | map(attribute='total') | max %}
+<table class="figures bars">
+  <thead><tr><th scope="col">{{ name }}</th><th scope="col" class="plot"><span class="hidden">Compared</span></th><th scope="col" class="n">{{ amount }}</th>{% if show_share %}<th scope="col" class="n">Share</th>{% endif %}</tr></thead>
+  <tbody>
+  {% for row in rows %}
+  <tr{% if row.rest %} class="rest"{% endif %}>
+    <td>{{ row.name }}</td>
+    <td class="plot">{% if not row.rest %}<div class="bar{{ ' best' if row.total == most and not row.rest }}" style="width: {{ ([row.total, 0] | max / most * 100) | round(1) if most > 0 else 0 }}%"></div>{% endif %}</td>
+    <td class="n">{{ money(row.total) }}</td>{% if show_share %}<td class="n">{{ share(row.share_pct) }}</td>{% endif %}
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endmacro %}
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ dataset_name }} — AnalyzeAI Insight Report</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<script>(function(){try{var t=localStorage.getItem('ir-theme');if(t!=='dark'&&t!=='light'){t=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
-<script>document.documentElement.classList.add('js');</script>
+<title>{{ title }}: {{ dataset_name }}</title>
 <style>
-  /* ── design tokens — mirrors the AnalyzeAI app theme (src/index.css) ─── */
-  :root {
-    --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-    --font-heading: "Space Grotesk", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+{{ font_css }}
+:root { --ink: #1a2142; --soft: #4a5273; --blue: #2c3f9f; --line: #c9cfe2; --pink: #fbdfe7; --pink-line: #e7a5b8; --bar: #3a52c4; --best: #c2356b; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #e9ecf4; color: var(--ink); font: 400 16px/1.5 "Anek Latin", "Anek Devanagari", "Noto Sans Devanagari", "Segoe UI", sans-serif; font-variant-numeric: tabular-nums; }
+.sheet { max-width: 820px; margin: 32px auto; padding: 48px 56px 40px; background: #fff; }
+h1, h2, h3, h4, p, ul, ol, table, figure { margin: 0; }
+h1 { font-size: 38px; line-height: 1.1; font-weight: 700; }
+h2 { margin-top: 44px; font-size: 22px; line-height: 1.25; font-weight: 700; }
+h3 { margin-top: 28px; font-size: 17px; font-weight: 600; }
+h4 { margin-top: 18px; font-size: 16px; font-weight: 600; }
+h2 + *, h3 + *, h4 + * { margin-top: 10px; }
+p { max-width: 68ch; }
+p + p { margin-top: 10px; }
+.note { color: var(--soft); }
+table + .note, .keep + .note, .note + table { margin-top: 10px; }
+.hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+ul, ol { max-width: 68ch; padding-left: 22px; }
+li + li { margin-top: 6px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 6px 10px; text-align: left; vertical-align: top; }
+.n { text-align: right; white-space: nowrap; }
 
-    --bg: #fafafa;
-    --surface: #ffffff;
-    --surface-2: #f5f5f5;
-    --border: #00000012;
-    --border-strong: #00000024;
-    --text: #262626;
-    --muted: #737373;
-    --accent: #d97706;
-    --accent-hover: #a0522d;
-    --accent-soft: #fef3c720;
-    --accent-ink: #a0522d;
-    --good: #15803d; --warn: #b45309; --bad: #b91c1c;
-    --shadow: 0 1px 2px rgba(15, 14, 12, .04);
-    --radius: 1rem;
-    --radius-sm: 0.625rem;
-  }
-  [data-theme="dark"] {
-    --bg: #0f0e0c;
-    --surface: #171717;
-    --surface-2: #262626;
-    --border: #ffffff17;
-    --border-strong: #ffffff29;
-    --text: #fafafa;
-    --muted: #a3a3a3;
-    --accent: #d97706;
-    --accent-hover: #fbbf24;
-    --accent-soft: #d9770626;
-    --accent-ink: #fcd34d;
-    --good: #4ade80; --warn: #fbbf24; --bad: #f87171;
-    --shadow: 0 1px 2px rgba(0, 0, 0, .4);
-  }
+.masthead { width: 100%; border-bottom: 2px solid var(--blue); }
+.masthead td { padding: 0 0 18px; vertical-align: bottom; }
+.brand { color: var(--blue); font-size: 17px; font-weight: 700; text-align: right; white-space: nowrap; }
+.period { margin-top: 6px; font-size: 19px; }
+.about { margin-top: 14px; color: var(--soft); font-size: 15px; }
 
-  /* ── base ───────────────────────────────────────────────────────────── */
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body {
-    font-family: var(--font-sans);
-    color: var(--text); background: var(--bg);
-    font-size: 11pt; line-height: 1.55; margin: 0;
-    -webkit-font-smoothing: antialiased;
-  }
-  h1 { font-family: var(--font-heading); font-weight: 700; font-size: 25pt; margin: 0 0 .1em; color: var(--text); letter-spacing: -.02em; }
-  h2 { font-family: var(--font-heading); font-weight: 700; font-size: 15pt; margin: 1.8em 0 .5em; color: var(--text);
-       border-bottom: 2px solid var(--border); padding-bottom: .3em; }
-  h3 { font-family: var(--font-heading); font-weight: 600; font-size: 12pt; margin: 0 0 .35em; color: var(--text); }
-  p { margin: .35em 0; }
-  table { width: 100%; border-collapse: collapse; margin: .6em 0 1em; font-size: 9.5pt; }
-  th, td { border: 1px solid var(--border); padding: 5px 9px; text-align: left; }
-  th { background: var(--surface-2); color: var(--text); }
-  tr:hover td { background: var(--surface-2); }
-  ul { margin: .3em 0 1em; padding-left: 1.4em; }
-  li { margin-bottom: .4em; }
-  a { color: var(--accent); text-decoration: none; font-weight: 500; }
-  a:hover { color: var(--accent-hover); }
-  abbr.glossary { text-decoration: underline dotted var(--accent); cursor: help; }
-  .empty-note { color: var(--muted); font-style: italic; }
-  .subtitle { color: var(--muted); font-size: 10pt; margin-top: 0; }
-  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+/* Ruled like a page of a bill book */
+.figures, .working table { border: 1.5px solid var(--blue); }
+.figures th, .working th { border-bottom: 1.5px solid var(--blue); color: var(--blue); font-weight: 600; }
+.figures td + td, .figures th + th, .working td + td, .working th + th { border-left: 1px solid var(--line); }
+.figures tbody tr + tr td, .working tr + tr td { border-top: 1px solid var(--line); }
+.figures tfoot td { border-top: 1.5px solid var(--blue); font-weight: 700; }
+.figures .rest td { color: var(--soft); }
+.figures.bars th:first-child { width: 30%; }
+.figures .plot { width: 38%; padding-top: 12px; border-left: 0; }
+.figures.bars td + .plot, .figures.bars th + .plot { border-left: 0; }
+.bar { height: 10px; min-width: 2px; background: var(--bar); border-radius: 0 2px 2px 0; }
+.bar.best { background: var(--best); }
+.best-row td { font-weight: 700; }
 
-  /* ── progress bar ───────────────────────────────────────────────────── */
-  .progress { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 90; background: transparent; }
-  .progress-bar { height: 100%; width: 0; background: var(--accent); transition: width .15s ease-out; }
+.headline { margin-top: 26px; }
+.headline > tbody > tr > td { padding: 0; }
+.headline .total { padding-right: 28px; width: 46%; }
+.total p:first-child { color: var(--soft); }
+.total strong + p { margin-top: 10px; }
+.total strong { display: block; margin-top: 2px; font-size: 46px; line-height: 1.05; font-weight: 700; letter-spacing: -.01em; }
+.total .money { font-size: 20px; font-weight: 600; letter-spacing: 0; }
+.overview { margin-top: 26px; }
+.key { border: 1.5px solid var(--blue); }
+.key td { width: 50%; padding: 9px 12px; }
+.key td + td { border-left: 1px solid var(--line); }
+.key tr + tr td { border-top: 1px solid var(--line); }
+.key span { display: block; color: var(--soft); font-size: 14px; line-height: 1.3; }
+.key b { font-size: 18px; font-weight: 700; }
 
-  /* ── topbar ─────────────────────────────────────────────────────────── */
-  .topbar {
-    position: sticky; top: 0; z-index: 80;
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    background: color-mix(in srgb, var(--bg) 82%, transparent);
-    border-bottom: 1px solid var(--border);
-  }
-  .topbar-inner { max-width: 1240px; margin: 0 auto; display: flex; align-items: center; gap: 18px; padding: 10px 20px; }
-  .brand { font-family: var(--font-heading); font-weight: 700; font-size: 13pt; color: var(--text); text-decoration: none; letter-spacing: -.01em; white-space: nowrap; display: inline-flex; align-items: baseline; gap: 8px; }
-  .brand span { color: var(--accent); }
-  .brand-tag { font-family: var(--font-sans); font-weight: 500; font-size: 8.5pt; color: var(--muted); white-space: nowrap; }
-  .topnav { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; }
-  .topnav::-webkit-scrollbar { display: none; }
-  .topnav a {
-    font-size: 9pt; font-weight: 500; color: var(--muted); text-decoration: none;
-    padding: 6px 11px; border-radius: 999px; white-space: nowrap;
-    border: 1px solid transparent;
-  }
-  .topnav a:hover { color: var(--text); background: var(--surface); }
-  .topnav a.active { color: var(--accent-ink); background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, transparent); }
-  .topbar-actions { display: flex; gap: 8px; }
-  .icon-btn {
-    border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
-    width: 34px; height: 34px; border-radius: var(--radius-sm); cursor: pointer; font-size: 14px;
-    display: inline-flex; align-items: center; justify-content: center; transition: transform .16s cubic-bezier(0.23,1,0.32,1);
-  }
-  .icon-btn:hover { border-color: var(--muted); }
-  .icon-btn:active { transform: scale(0.97); }
+/* The second adding-up, on the pink copy */
+.copy { margin-top: 28px; padding: 16px 20px 18px; background: var(--pink); }
+.copy h2 { margin: 0; font-size: 18px; }
+.copy table { margin-top: 10px; }
+.copy th, .copy td { padding: 4px 0; border-top: 1px solid var(--pink-line); }
+.copy th { font-weight: 600; }
+.copy.differs { background: #fff; border: 2px solid var(--best); }
 
-  /* ── shell layout ───────────────────────────────────────────────────── */
-  .layout { max-width: 1240px; margin: 0 auto; display: grid; grid-template-columns: 230px minmax(0,1fr); gap: 28px; padding: 22px 20px 60px; }
-  .sidenav { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 84px); overflow-y: auto; padding: 6px 2px; }
-  .sidenav-title { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .09em; color: var(--muted); margin: 6px 0 10px; padding-left: 10px; }
-  .sidenav a {
-    display: flex; align-items: center; gap: 9px; position: relative;
-    color: var(--muted); text-decoration: none; font-size: 9.5pt;
-    padding: 6px 10px; border-radius: 8px; margin-bottom: 2px;
-  }
-  .sidenav a::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--border); flex: 0 0 auto; transition: background .2s; }
-  .sidenav a:hover { color: var(--text); background: var(--surface); }
-  .sidenav a.active { color: var(--text); background: var(--surface); box-shadow: var(--shadow); }
-  .sidenav a.active::before { background: var(--accent); }
-  .page { min-width: 0; }
+.steps li { padding-left: 4px; }
+.steps li::marker { color: var(--blue); font-weight: 700; }
+.chart { display: block; width: 100%; height: auto; }
+.pair > tbody > tr > td { width: 50%; padding: 0; }
+.pair > tbody > tr > td + td { padding-left: 16px; }
+.chart-img { display: block; width: 100%; margin-top: 10px; }
+.checks td:first-child { width: 62%; }
+.end { margin-top: 44px; padding-top: 12px; border-top: 2px solid var(--blue); color: var(--soft); font-size: 14px; }
+.print { position: fixed; right: 24px; bottom: 24px; padding: 10px 18px; border: 0; border-radius: 6px; background: var(--blue); color: #fff; font: 600 16px/1.4 "Anek Latin", sans-serif; cursor: pointer; }
+.print:hover { background: #22327f; }
+.print:focus-visible { outline: 3px solid var(--best); outline-offset: 2px; }
 
-  /* ── hero / badges / kpis ───────────────────────────────────────────── */
-  /* align-items:center keeps flex children from stretching to the row height;
-     an explicit line-height + a small fixed border-radius keep these pills
-     crisp in WeasyPrint (a 999px radius on a stretched inline-block renders
-     as a distorted ellipse there — see the PDF cover). white-space:nowrap
-     stops a label ever wrapping to a second line inside its pill. */
-  .hero-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin-top: 8px; }
-  .chip {
-    display: inline-block; font-size: 8.5pt; line-height: 1.4; white-space: nowrap;
-    background: var(--surface-2); border: 1px solid var(--border);
-    color: var(--muted); border-radius: 6px; padding: 4px 10px; vertical-align: middle;
-  }
-  .badge-row { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .badge {
-    display: inline-block; padding: 4px 11px; border-radius: 6px;
-    font-size: 9pt; font-weight: 600; line-height: 1.4; color: white;
-    white-space: nowrap; vertical-align: middle;
-  }
-  .badge.good { background: var(--good); } .badge.warn { background: var(--warn); } .badge.bad { background: var(--bad); }
-  .badge.info { background: var(--accent, #6366f1); }
-  .badge.neutral { background: #6b7280; }
-  .provenance {
-    margin: .6em 0 0; padding: 9px 13px; font-size: 9.5pt; line-height: 1.5;
-    border: 1px solid var(--border); border-left: 3px solid var(--accent, #6366f1);
-    border-radius: 0 8px 8px 0; background: var(--surface); color: var(--muted);
-  }
-  .provenance strong { color: var(--ink); }
-  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 20px 0 8px; }
-  .kpi-card {
-    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 14px 16px; box-shadow: var(--shadow); position: relative; overflow: hidden;
-  }
-  .kpi-card::after { content: ""; position: absolute; inset: 0 0 auto 0; height: 3px; background: linear-gradient(90deg, var(--accent), transparent 70%); opacity: .55; }
-  .kpi-label { font-size: 8.5pt; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); }
-  .kpi-value { font-family: var(--font-heading); font-size: 17pt; font-weight: 700; line-height: 1.25; margin-top: 2px; }
-  .kpi-hint { font-size: 8pt; color: var(--muted); margin-top: 4px; line-height: 1.35; }
+@media (max-width: 640px) {
+  .sheet { margin: 0; padding: 28px 18px 84px; }
+  h1 { font-size: 30px; }
+  .total strong { font-size: 38px; }
+  .headline > tbody > tr > td, .pair > tbody > tr > td { display: block; width: 100%; }
+  .headline .total { padding: 0 0 18px; }
+  .pair > tbody > tr > td + td { padding: 12px 0 0; }
+  .figures .plot { display: none; }
+  .working { overflow-x: auto; }
+}
 
-  /* ── data-health bar & plain intro ──────────────────────────────────── */
-  .health-wrap { max-width: 520px; margin-top: 14px; page-break-inside: avoid; }
-  .health-track { height: 10px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; }
-  .health-fill { height: 100%; border-radius: 999px; background: var(--good); transition: width .6s ease; }
-  .health-fill.warn { background: var(--warn); }
-  .health-fill.bad { background: var(--bad); }
-  .health-caption { font-size: 9.5pt; color: var(--muted); margin-top: 6px; }
-  .health-caption strong { color: var(--text); }
-  .intro-box {
-    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-    box-shadow: var(--shadow); padding: 14px 18px; margin: 16px 0 4px; page-break-inside: avoid;
-  }
-  .intro-box h3 { color: var(--accent-ink); }
-  .intro-box ul { margin: .4em 0 0; padding-left: 1.3em; }
-  .intro-box li { margin-bottom: .45em; }
-
-  /* ── cards & boxes ──────────────────────────────────────────────────── */
-  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px 20px; }
-  .plain-language-box {
-    background: linear-gradient(180deg, var(--accent-soft), var(--surface));
-    border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
-    border-radius: var(--radius); padding: 1em 1.3em; margin: 1.4em 0; page-break-inside: avoid;
-  }
-  .plain-language-box h2 { margin-top: .2em; border-bottom: none; padding-bottom: 0; }
-  .bottom-line { font-family: var(--font-heading); font-size: 12.5pt; font-weight: 700; color: var(--accent-ink); margin: 0 0 .8em; padding-bottom: .6em; border-bottom: 1px dashed color-mix(in srgb, var(--accent) 40%, transparent); }
-
-  .story-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: .8em 0 1.2em; }
-  .story-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 13px 16px; box-shadow: var(--shadow); page-break-inside: avoid; }
-  .story-card h3 { color: var(--accent-ink); font-size: 9.5pt; text-transform: uppercase; letter-spacing: .06em; display: flex; align-items: center; gap: 7px; }
-  .story-num { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); font-size: 9pt; }
-
-  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
-  @media (max-width: 860px) { .two-col { grid-template-columns: 1fr; } }
-
-  /* ── chart sections ─────────────────────────────────────────────────── */
-  .section-head { display: flex; align-items: baseline; gap: 12px; }
-  .section-head h2 { margin-bottom: .2em; }
-  .section-blurb { color: var(--muted); font-size: 10pt; margin-top: -0.2em; }
-  .chart-card {
-    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: 15px 19px; margin: 0 0 18px; box-shadow: var(--shadow); page-break-inside: avoid;
-  }
-  .chart-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-  .chart-sub { color: var(--muted); font-size: 9.5pt; margin: .05em 0 .45em; }
-  .chart-desc { font-size: 10pt; margin: .3em 0; }
-  .chart-read { font-size: 10pt; margin: .3em 0; line-height: 1.5; }
-  .chart-read .lbl {
-    display: inline-block; min-width: 92px; font-weight: 600; color: var(--muted);
-    font-size: 8.5pt; text-transform: uppercase; letter-spacing: .04em; margin-right: 4px;
-  }
-  .chart-read.is-why { color: var(--accent-ink); }
-  .llm-caption {
-    font-size: 10pt; color: var(--accent-ink); background: var(--accent-soft);
-    border-left: 3px solid var(--accent); padding: 6px 11px; border-radius: 0 8px 8px 0; margin: .5em 0;
-  }
-  .chips { margin: .4em 0 .6em; display: flex; flex-wrap: wrap; gap: 6px; }
-  /* Every chart — interactive canvas, fallback image, or static-only image —
-     shares one size, one white background, and one framing so the whole gallery
-     reads as one consistent set regardless of chart type or the report's own
-     light/dark theme. ECharts paints its own white backgroundColor (see
-     echarts_options.py base option) and dark text there would vanish in dark
-     mode, so this white card + black chart text is deliberate, not a mismatch. */
-  .echart {
-    width: 100%; height: 380px; padding: 8px; box-sizing: border-box;
-    background: #fff; border-radius: var(--radius-sm);
-    box-shadow: inset 0 0 0 1px rgba(0,0,0,.08);
-  }
-  .chart-static, .chart-img {
-    width: 100%; max-width: 700px; height: auto; margin: 6px auto; padding: 8px;
-    display: block; border-radius: var(--radius-sm); background: #fff;
-    box-shadow: inset 0 0 0 1px rgba(0,0,0,.08);
-  }
-  .chart-static { display: none; }
-
-  /* ── appendix ───────────────────────────────────────────────────────── */
-  details.tech {
-    background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-    padding: .1em 1.2em .7em; margin: 0 0 10px; page-break-inside: avoid;
-  }
-  details.tech > summary {
-    cursor: pointer; font-weight: 700; color: var(--text); padding: .6em 0;
-    font-size: 11.5pt; list-style-position: outside;
-  }
-  details[open].tech > summary { border-bottom: 1px solid var(--surface-2); margin-bottom: .3em; }
-  details.tech h2 { border-bottom: none; margin-top: 1.1em; padding-bottom: 0; }
-  details.tech h3 { margin-top: 1em; }
-  .search-box {
-    width: min(320px, 100%); margin: 2px 0 8px; padding: 7px 12px;
-    border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2);
-    font-family: var(--font-sans);
-    color: var(--text); font-size: 9.5pt; outline: none;
-  }
-  .search-box:focus { border-color: var(--accent); }
-  .no-match-note { display: none; color: var(--muted); font-size: 9pt; font-style: italic; }
-
-  /* ── glossary / footer / modal / misc ───────────────────────────────── */
-  .glossary-grid { columns: 2; gap: 26px; }
-  .glossary-grid > div { break-inside: avoid; margin-bottom: 10px; }
-  @media (max-width: 760px) { .glossary-grid { columns: 1; } }
-  .footer { margin-top: 2.4em; padding-top: .9em; border-top: 1px solid var(--border); font-size: 9pt; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px 18px; }
-
-  .to-top {
-    position: fixed; right: 22px; bottom: 22px; z-index: 70;
-    width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--border);
-    background: var(--surface); color: var(--text); cursor: pointer; font-size: 16px;
-    box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
-    transform: translateY(8px);
-  }
-  .to-top.show { opacity: 1; pointer-events: auto; transform: translateY(0); }
-
-  /* reveal-on-scroll — gated on html.js so content is NEVER hidden when the
-     init script fails or JS is disabled. Progressive enhancement only. */
-  .js [data-reveal] { opacity: 0; transform: translateY(14px); transition: opacity .5s ease, transform .5s ease; }
-  .js [data-reveal].revealed { opacity: 1; transform: none; }
-  @media (prefers-reduced-motion: reduce) {
-    html { scroll-behavior: auto; }
-    [data-reveal] { opacity: 1 !important; transform: none !important; transition: none !important; }
-    .to-top { transition: none; }
-  }
-
-  /* responsive sidebar collapse */
-  @media (max-width: 1020px) {
-    .layout { grid-template-columns: 1fr; }
-    .sidenav { display: none; }
-  }
-
-  /* ── cover / title page ─────────────────────────────────────────────── */
-  .cover {
-    min-height: 62vh; display: flex; flex-direction: column; justify-content: center;
-    border-bottom: 3px solid var(--accent); padding: 3em 0 2.4em; margin-bottom: 1.5em;
-  }
-  .cover-kicker { font-size: 9.5pt; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); }
-  .cover-title { font-family: var(--font-heading); font-size: 34pt; font-weight: 700; letter-spacing: -.02em; line-height: 1.12; margin: .25em 0 .1em; }
-  .cover-dataset { font-family: var(--font-heading); font-size: 14.5pt; font-weight: 600; color: var(--accent-ink); margin-top: .4em; overflow-wrap: anywhere; }
-  .cover-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 1.2em; }
-  .cover-stats { display: flex; flex-wrap: wrap; gap: 26px; margin-top: 1.6em; }
-  .cover-stat .kpi-label { font-size: 8.5pt; }
-  .cover-stat .kpi-value { font-size: 21pt; }
-  .cover-foot { margin-top: auto; padding-top: 2em; font-size: 9pt; color: var(--muted); }
-
-  /* ── table of contents ─────────────────────────────────────────────── */
-  .toc ol { list-style: none; margin: .6em 0 0; padding: 0; max-width: 720px; }
-  .toc li { margin: 0; border-bottom: 1px dotted var(--border); }
-  .toc a { display: flex; align-items: baseline; gap: 8px; text-decoration: none; color: var(--text); padding: .32em 0; }
-  .toc a:hover { color: var(--accent-ink); }
-  .toc .toc-num { color: var(--muted); font-size: 9pt; width: 1.6em; flex: 0 0 auto; }
-
-  /* ── recommendation priority badges ────────────────────────────────── */
-  .rec-row { display: flex; align-items: flex-start; gap: 10px; }
-  .badge.pri-high { background: var(--good); }
-  .badge.pri-medium { background: var(--warn); }
-  .badge.pri-low { background: #6b7280; }
-  .rec-pri { flex: 0 0 auto; margin-top: 2px; white-space: nowrap; }
-
-  /* ── methodology & limitations ─────────────────────────────────────── */
-  .method-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-top: .8em; }
-  .method-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 15px; page-break-inside: avoid; }
-  .method-card h3 { font-size: 10pt; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-  .method-card ul { margin-bottom: 0; }
-  .threshold-table td:first-child { font-weight: 600; }
-  .lim-list li { margin-bottom: .5em; }
-  .provenance-note { font-size: 9.5pt; color: var(--muted); margin-top: .8em; }
-
-  /* ── print / PDF ────────────────────────────────────────────────────── */
-  /* Page-number footers and TOC dot-leaders rely on CSS paged-media features
-     (margin boxes + target-counter). WeasyPrint — which produces the PDF
-     deliverable — honors them; browsers ignore @page margin boxes safely. */
-  @page {
-    size: A4;
-    margin: 1.6cm 1.4cm;
-    @bottom-center {
-      content: "Page " counter(page) " of " counter(pages);
-      font-family: "DM Sans", "Segoe UI", Arial, sans-serif;
-      font-size: 8pt;
-      color: #737373;
-    }
-  }
-  @page :first { @bottom-center { content: none; } }
-  @media print {
-    :root { --bg:#ffffff; --surface:#ffffff; --surface-2:#f5f5f5; --border:#e5e5e5;
-            --text:#171717; --muted:#525252; --accent:#92400e; --accent-ink:#92400e; --accent-soft:#fef3c7; --shadow:none; }
-    html { scroll-behavior: auto; }
-    .progress, .topbar-actions, .to-top, .search-box { display: none !important; }
-    .topbar { position: static; backdrop-filter: none; background: none; border-bottom: 1px solid var(--border); }
-    .topnav, .sidenav { display: none !important; }
-    .layout { display: block; max-width: none; padding: 0; }
-    [data-reveal] { opacity: 1; transform: none; transition: none; }
-    .echart { display: none !important; }
-    .chart-static { display: block !important; margin: 4px auto; }
-    .kpi-card, .panel, .chart-card, details.tech { box-shadow: none; }
-    .section-blurb, .footer { color: var(--muted); }
-    /* The cover opens the printed document; everything else starts on a fresh page. */
-    .cover { min-height: 78vh; page-break-after: always; border-bottom: none; }
-    .toc { page-break-after: always; }
-    .toc a::after {
-      content: leader(".") " " target-counter(attr(href), page);
-      color: var(--muted);
-      margin-left: auto;
-      padding-left: 8px;
-    }
-    .toc a { display: flex; }
-    .section-head, h2 { page-break-after: avoid; }
-    .panel, .two-col { page-break-inside: avoid; }
-    /* WeasyPrint's flexbox is only partial: the cover's nested flex columns can
-       stretch each badge to the full row height, and the pills then print as
-       ellipses. Take the hero rows out of flex for the PDF and lay the pills
-       out as plain inline-block chips with margins — identical look, no stretch. */
-    .cover { display: block; }
-    .badge-row, .hero-chips, .cover-stats { display: block; }
-    .badge-row .badge, .badge-row .chip, .hero-chips .chip {
-      margin: 0 6px 6px 0;
-    }
-    .cover-stats .cover-stat { display: inline-block; vertical-align: top; margin: 0 26px 0 0; }
-    .health-track, .health-fill { border-radius: 5px; }
-  }
+@page { size: A4; margin: 17mm 16mm 18mm; @bottom-left { content: "{{ title }}, {{ period or dataset_label }}"; font: 400 8.5pt "Anek Latin", sans-serif; color: #4a5273; } @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 400 8.5pt "Anek Latin", sans-serif; color: #4a5273; } }
+@media print {
+  .end { display: none; }  /* every printed page already has its own footer */
+  body { background: #fff; font-size: 10.5pt; }
+  .sheet { max-width: none; margin: 0; padding: 0; }
+  .print { display: none; }
+  h1 { font-size: 26pt; } h2 { font-size: 15pt; margin-top: 19pt; } h3 { font-size: 12pt; margin-top: 15pt; } h4 { font-size: 10.5pt; }
+  .period { font-size: 13pt; } .about, .key span, .end { font-size: 9.5pt; } .brand { font-size: 12pt; }
+  .total strong { font-size: 31pt; } .total .money { font-size: 14pt; } .key b { font-size: 12.5pt; } .copy h2 { font-size: 12.5pt; }
+  th, td { padding: 3pt 7pt; } .figures .plot { padding-top: 7pt; } .bar { height: 7pt; }
+  h2, h3, h4 { break-after: avoid; }
+  tr, .copy, .headline, .keep, svg, img { break-inside: avoid; }
+  thead { display: table-header-group; }
+  p, li { orphans: 3; widows: 3; }
+}
 </style>
 </head>
 <body>
-<noscript>
-<style>
-  .echart { display: none !important; }
-  .chart-static { display: block !important; }
-  .needs-js { display: none !important; }
-  [data-reveal] { opacity: 1 !important; transform: none !important; }
-</style>
-</style>
-</noscript>
+<main class="sheet">
 
-<div class="progress needs-js" aria-hidden="true"><div class="progress-bar" id="progressBar"></div></div>
-
-<header class="topbar">
-  <div class="topbar-inner">
-    <a class="brand" href="#overview">Analyze<span>AI</span><span class="brand-tag">Insight Report</span></a>
-    <nav class="topnav" aria-label="Sections">
-      <a href="#overview" data-target="overview">Overview</a>
-      {% if facts.sales %}<a href="#your-sales" data-target="your-sales">Your Sales</a>{% endif %}
-      <a href="#takeaways" data-target="takeaways">Key Takeaways</a>
-      {% if story and story.get('what_happened') %}<a href="#the-story" data-target="the-story">The Story</a>{% endif %}
-      <a href="#findings" data-target="findings">Findings</a>
-      {% for key, sec in chart_sections %}
-      <a href="#sec-{{ key }}" data-target="sec-{{ key }}">{{ sec.heading }}</a>
-      {% endfor %}
-      <a href="#recommendations" data-target="recommendations">Recommendations</a>
-      <a href="#appendix" data-target="appendix">Appendix</a>
-      <a href="#glossary" data-target="glossary">Glossary</a>
-    </nav>
-    <div class="topbar-actions">
-      <button id="themeToggle" class="icon-btn needs-js" type="button" title="Toggle dark mode" aria-label="Toggle dark mode">◐</button>
-      <button class="icon-btn" type="button" onclick="window.print()" title="Print / Save as PDF" aria-label="Print report">⎙</button>
-    </div>
-  </div>
+<header>
+  <table class="masthead"><tr>
+    <td><h1>{{ title }}</h1>{% if period %}<p class="period">{{ period }}</p>{% endif %}</td>
+    <td class="brand">AnalyzeAI</td>
+  </tr></table>
+  <p class="about">Made from {{ dataset_name }} on {{ generated_at }}.{% if sales and sales.currency %} Amounts are in {{ sales.currency }}.{% endif %}</p>
 </header>
 
-<div class="layout">
-
-<aside class="sidenav needs-js" aria-label="On this page">
-  <div class="sidenav-title">Contents</div>
-  <a href="#overview" data-target="overview">Overview</a>
-  {% if facts.sales %}<a href="#your-sales" data-target="your-sales">Your Sales</a>{% endif %}
-  <a href="#takeaways" data-target="takeaways">Key Takeaways</a>
-  {% if story and story.get('what_happened') %}<a href="#the-story" data-target="the-story">The Story</a>{% endif %}
-  <a href="#findings" data-target="findings">Key Findings</a>
-  {% for key, sec in chart_sections %}
-  <a href="#sec-{{ key }}" data-target="sec-{{ key }}">{{ sec.heading }}</a>
-  {% endfor %}
-  <a href="#recommendations" data-target="recommendations">Recommendations</a>
-  <a href="#appendix" data-target="appendix">Technical Appendix</a>
-  <a href="#glossary" data-target="glossary">Glossary</a>
-</aside>
-
-<main class="page">
-
-<section class="cover" id="cover">
-  <p class="cover-kicker">Automated data analysis &middot; insights from your file</p>
-  <h1 class="cover-title">Data Insight Report</h1>
-  <p class="cover-dataset">{{ dataset_name.rsplit('.', 1)[0] if '.' in dataset_name else dataset_name }}</p>
-  {% set cover_quality = facts.data_quality.overall_quality_score %}
-  <div class="badge-row">
-    <span class="chip">Generated {{ generated_at }}</span>
-    {% if cover_quality is not none %}
-      {% set cover_quality_int = cover_quality | round(0, 'common') | int %}
-      {% if cover_quality >= 80 %}<span class="badge good">Quality {{ cover_quality_int }}/100</span>
-      {% elif cover_quality >= 50 %}<span class="badge warn">Quality {{ cover_quality_int }}/100</span>
-      {% else %}<span class="badge bad">Quality {{ cover_quality_int }}/100</span>{% endif %}
-    {% endif %}
-    {% if facts.source_totals %}
-      <span class="badge {{ {'match': 'good', 'mismatch': 'bad', 'nothing_to_check': 'neutral'}.get(facts.source_totals.status, 'warn') }}">{{ facts.source_totals.label }}</span>
-    {% endif %}
-    {% if facts.validation.passed %}
-      <span class="badge good">Validation passed</span>
-    {% else %}
-      <span class="badge bad">Validation issues</span>
-    {% endif %}
-    {% if narrative_provenance %}
-      {% if narrative_provenance.is_llm %}
-      <span class="badge info">AI-assisted narrative</span>
-      {% else %}
-      <span class="badge neutral">Rule-based narrative</span>
-      {% endif %}
-    {% endif %}
-  </div>
-  <div class="cover-stats">
-    {% for card in kpis[:4] %}
-    <div class="cover-stat">
-      <div class="kpi-label">{{ card.label }}</div>
-      <div class="kpi-value">{{ card.value }}</div>
-    </div>
-    {% endfor %}
-  </div>
-  <p class="cover-foot">
-    Prepared automatically from the uploaded dataset. Every figure is computed by the
-    deterministic pipeline and cross-checked against it; see Methodology &amp; Provenance
-    for how this report was produced.
-  </p>
-</section>
-
-<nav class="toc" id="contents" aria-label="Table of contents">
-  <h2 style="border-bottom:none;">Contents</h2>
-  <ol>
-    <li><a href="#overview"><span class="toc-num">{{ 1 }}.</span> Overview</a></li>
-    {% if facts.sales %}
-    <li><a href="#your-sales"><span class="toc-num">&sect;</span> Your Sales</a></li>
-    {% endif %}
-    {% if narrative.plain_language_insights or narrative.bottom_line %}
-    <li><a href="#takeaways"><span class="toc-num">{{ 2 }}.</span> Key Takeaways</a></li>
-    {% endif %}
-    {% if story and story.get('what_happened') %}
-    <li><a href="#the-story"><span class="toc-num">{{ 3 }}.</span> The Story</a></li>
-    {% endif %}
-    <li><a href="#findings"><span class="toc-num">{{ 4 }}.</span> Executive Summary &amp; Key Findings</a></li>
-    {% if limitations %}
-    <li><a href="#limitations"><span class="toc-num">{{ 5 }}.</span> Assumptions &amp; Limitations</a></li>
-    {% endif %}
-    {% for key, sec in chart_sections %}
-    <li><a href="#sec-{{ key }}"><span class="toc-num">&sect;</span> {{ sec.heading }}</a></li>
-    {% endfor %}
-    {% if narrative.recommendations %}
-    <li><a href="#recommendations"><span class="toc-num">&sect;</span> Recommendations</a></li>
-    {% endif %}
-    {% if methodology %}
-    <li><a href="#methodology"><span class="toc-num">&sect;</span> Methodology &amp; Data Provenance</a></li>
-    {% endif %}
-    <li><a href="#appendix"><span class="toc-num">&sect;</span> Technical Appendix</a></li>
-    <li><a href="#glossary"><span class="toc-num">&sect;</span> Glossary</a></li>
-  </ol>
-</nav>
-
-<section id="overview">
-  <h1>Overview</h1>
-
-  {% set quality = facts.data_quality.overall_quality_score %}
-  {% if quality is not none %}{% set quality_int = quality | round(0, 'common') | int %}
-  <div class="badge-row">
-    {% if quality >= 80 %}
-      <span class="badge good">Data Health: {{ quality_int }}/100 &mdash; {{ quality_verdict.label if quality_verdict else '' }}</span>
-    {% elif quality >= 50 %}
-      <span class="badge warn">Data Health: {{ quality_int }}/100 &mdash; {{ quality_verdict.label if quality_verdict else '' }}</span>
-    {% else %}
-      <span class="badge bad">Data Health: {{ quality_int }}/100 &mdash; {{ quality_verdict.label if quality_verdict else '' }}</span>
-    {% endif %}
-    {% if facts.validation.passed and facts.validation.overall_validation_score is not none %}
-      <span class="badge good">Validation Passed · {{ facts.validation.overall_validation_score | round(0, 'common') | int }}/100</span>
-    {% elif facts.validation.passed %}
-      <span class="badge good">Validation Passed</span>
-    {% else %}
-      <span class="badge bad">Validation Failed</span>
-    {% endif %}
-  </div>
-  {% endif %}
-
-  {% if narrative_provenance %}
-  <p class="provenance">
-    <strong>How this report was written:</strong>
-    {{ narrative_provenance.detail }}
-    {%- if narrative_provenance.is_llm and narrative_provenance.claims_checked %}
-      {{ narrative_provenance.claims_grounded }} of {{ narrative_provenance.claims_checked }}
-      checked claims matched the computed facts{% if narrative_provenance.claims_flagged %}; unmatched claims are flagged in this report{% endif %}.
-    {%- endif %}
-    {%- if not narrative_provenance.is_llm and narrative_provenance.fallback_reason %}
-      <br><em>Reason the model was not used:</em> {{ narrative_provenance.fallback_reason }}
-    {%- endif %}
-  </p>
-  {% endif %}
-
-  {% if quality is not none %}
-  <div class="health-wrap" data-reveal>
-    <div class="health-track"><div class="health-fill {{ 'warn' if quality < 85 else '' }}{{ ' bad' if quality < 50 else '' }}" style="width: {{ [quality, 100] | min }}%;"></div></div>
-    <p class="health-caption">
-      {% if quality_verdict %}<strong>{{ quality_verdict.label }}.</strong> {% endif %}
-      Data health measures how complete and trustworthy your file is &mdash; it accounts for empty cells,
-      duplicates and unusual records found during preparation.
-    </p>
-  </div>
-  {% endif %}
-
-  {% if kpis %}
-  <div class="kpis" data-reveal>
-    {% for card in kpis %}
-    <div class="kpi-card">
-      <div class="kpi-label">{{ card.label }}</div>
-      <div class="kpi-value">{{ card.value }}</div>
-      {% if card.hint %}<div class="kpi-hint">{{ card.hint }}</div>{% endif %}
-    </div>
-    {% endfor %}
-  </div>
-  {% endif %}
-
-  {% if facts.source_totals and (facts.source_totals.columns or facts.source_totals.left_out_rows or facts.source_totals.date_notes) %}
-  <h2>{{ facts.source_totals.label }}</h2>
-  <p>We read your file a second time, added it up separately, and compared it with the numbers in this report.</p>
-  {% if facts.source_totals.columns %}
-  <table>
-    <tr><th>Column</th><th>Total in your file</th><th>Total in this report</th><th>Notes</th></tr>
-    {% for row in facts.source_totals.columns %}
-    <tr>
-      <td>{{ row.column }}</td><td>{{ '{:,.2f}'.format(row.source_total) }}</td>
-      <td>{{ '{:,.2f}'.format(row.final_total) }}</td><td>{{ row.note }}</td>
-    </tr>
-    {% endfor %}
-  </table>
-  {% endif %}
-  {% for note in facts.source_totals.date_notes %}
-  <p><strong>Please check:</strong> {{ note }}</p>
-  {% endfor %}
-  {% if facts.source_totals.left_out_rows %}
-  <p>{{ facts.source_totals.left_out_count }} line{{ '' if facts.source_totals.left_out_count == 1 else 's' }} in the file {{ 'was' if facts.source_totals.left_out_count == 1 else 'were' }} not counted as records:</p>
-  <ul>
-    {% for row in facts.source_totals.left_out_rows %}
-    <li>Line {{ row.line }} ({{ row.reason }}): {{ row.text }}</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-  {% endif %}
-
-  {% if dataset_intro %}
-  <div class="intro-box" data-reveal>
-    <h3>What&rsquo;s in your data</h3>
-    <ul>
-      {% for line in dataset_intro %}
-      <li>{{ line | safe }}</li>
+{% if sales %}
+<section id="your-sales">
+  <h2 class="hidden">Your sales</h2>
+  <table class="headline"><tr>
+    <td class="total">
+      <p>Total sales</p>
+      <strong>{% if sales.currency %}<span class="money">{{ sales.currency }}</span> {% endif %}{{ money(sales.total) }}</strong>
+      {% if sales.refunds %}<p>After {{ money(-sales.refunds) }} in refunds. Before refunds: {{ money(sales.sold) }}.</p>{% endif %}
+    </td>
+    <td><table class="key">
+      {% for pair in key_figures | batch(2) %}
+      <tr>{% for item in pair %}<td><span>{{ item.label }}</span><b>{{ item.value }}</b>{% if item.note %}<span>{{ item.note }}</span>{% endif %}</td>{% endfor %}{% if pair | length == 1 %}<td></td>{% endif %}</tr>
       {% endfor %}
-    </ul>
-  </div>
-  {% endif %}
-
-  {% if facts.data_quality.overall_quality_score_pre_anomaly is not none and (facts.data_quality.anomaly_quality_penalty or facts.data_quality.data_quality_issue_penalty) %}
-  <p class="empty-note">
-    Data health adjusted from a pre-analysis score of {{ facts.data_quality.overall_quality_score_pre_anomaly }}:
-    &minus;{{ facts.data_quality.data_quality_issue_penalty or 0 }} points for structural data issues
-    ({{ facts.data_quality.data_quality_issue_row_pct or 0 }}% of rows) and
-    &minus;{{ facts.data_quality.anomaly_quality_penalty or 0 }} points for unusual records
-    ({{ facts.data_quality.statistical_outlier_row_pct or 0 }}% of rows).
-  </p>
-  {% endif %}
+    </table></td>
+  </tr></table>
 </section>
-
-{% if facts.sales %}
-{% set sales = facts.sales %}
-<section id="your-sales" data-reveal>
-  <div class="section-head"><h2>Your Sales</h2></div>
-  <ul>
-    {% for line in sales_lines %}<li>{{ line }}</li>
-    {% endfor %}
-  </ul>
-  <p class="empty-note">Sales are taken from <strong>{{ sales.amount_from }}</strong> and dates from
-    <strong>{{ sales.date_column }}</strong>. If your sales are in another column, these figures are not right.
-    {% if not sales.counted_by_receipt %}No receipt number was found, so each line counts as one sale.{% endif %}</p>
-  {% for note in sales.notes %}
-  <p><strong>Please note:</strong> {{ note }}</p>
+{% else %}
+<table class="key overview">
+  {% for pair in kpis[:4] | batch(2) %}
+  <tr>{% for card in pair %}<td><span>{{ card.label }}</span><b>{{ card.value }}</b></td>{% endfor %}{% if pair | length == 1 %}<td></td>{% endif %}</tr>
   {% endfor %}
-  {% for title, rows in (('Best sellers', sales['items']), ('Payment types', sales.payments)) if rows %}
-  <h3>{{ title }}</h3>
-  <table>
-    <tr><th>Name</th><th>Sales</th><th>Share</th></tr>
-    {% for row in rows %}
-    <tr><td>{{ row.name }}</td><td>{{ '{:,.2f}'.format(row.total) }}</td><td>{% if row.share_pct is not none %}{{ row.share_pct }}%{% else %}&ndash;{% endif %}</td></tr>
-    {% endfor %}
-  </table>
-  {% endfor %}
-</section>
+</table>
 {% endif %}
 
-{% if narrative.plain_language_insights or narrative.bottom_line %}
-<div class="plain-language-box" id="takeaways" data-reveal>
-  <h2>Key Takeaways</h2>
-  <p class="subtitle" style="margin-bottom:.6em;">What this data actually means for you.</p>
-  {% if narrative.bottom_line %}
-  <p class="bottom-line">{{ narrative.bottom_line | abbr_glossary(glossary) }}</p>
-  {% endif %}
-  {% if narrative.plain_language_insights %}
-  <ul>
-    {% for insight in narrative.plain_language_insights %}
-    <li>{{ insight | abbr_glossary(glossary) }}</li>
-    {% endfor %}
-  </ul>
-  {% endif %}
-</div>
-{% endif %}
-
-{% if story and story.get('what_happened') %}
-<section id="the-story" data-reveal>
-  <h2>The Story</h2>
-  <div class="story-grid">
-    <div class="story-card">
-      <h3><span class="story-num">1</span> What happened</h3>
-      <p>{{ story.get('what_happened', '') | abbr_glossary(glossary) }}</p>
-    </div>
-    <div class="story-card">
-      <h3><span class="story-num">2</span> Why it matters</h3>
-      <p>{{ story.get('why_it_matters', '') | abbr_glossary(glossary) }}</p>
-    </div>
-    <div class="story-card">
-      <h3><span class="story-num">3</span> What to do next</h3>
-      <p>{{ story.get('what_to_do_next', '') | abbr_glossary(glossary) }}</p>
-    </div>
-  </div>
-</section>
-{% endif %}
-
-<section id="findings" data-reveal>
-  <h2>Executive Summary</h2>
-  <p class="section-blurb">The main takeaways from your data &mdash; what happened, why it matters, and what to watch out for.</p>
+{% if narrative.executive_summary %}
+<section>
+  <h2>Summary</h2>
   <p>{{ narrative.executive_summary }}</p>
-  {% if narrative.key_findings %}
-  <h3 style="margin-top:1em;">Key Findings</h3>
-  <div class="story-grid">
-    {% for finding in narrative.key_findings %}
-    <div class="story-card">
-      <h3><span class="story-num">{{ loop.index }}</span> Finding {{ loop.index }}</h3>
-      <p>{{ finding | abbr_glossary(glossary) }}</p>
-    </div>
-    {% endfor %}
-  </div>
+  {% if bottom_line %}<p><strong>{{ bottom_line }}</strong></p>{% endif %}
+</section>
+{% endif %}
+
+{% if sales_check %}
+<section class="copy{{ '' if sales_check.match else ' differs' }}">
+  <h2>{{ facts.source_totals.label }}</h2>
+  <p>We added up {{ sales_check.column }} a second time, straight from your file, and compared it with this report.</p>
+  <table>
+    <tr><th scope="row">Your file, added up again</th><td class="n">{{ money(sales_check.source) }}</td></tr>
+    <tr><th scope="row">This report</th><td class="n">{{ money(sales_check.report) }}</td></tr>
+    <tr><th scope="row">Difference</th><td class="n"><strong>{{ money(sales_check.report - sales_check.source) }}</strong></td></tr>
+  </table>
+</section>
+{% endif %}
+
+{% if narrative.recommendations %}
+<section id="recommendations" class="keep">
+  <h2>What to do next</h2>
+  <ol class="steps">{% for item in narrative.recommendations %}<li>{{ item }}</li>{% endfor %}</ol>
+</section>
+{% endif %}
+
+{% if sales %}
+{% if day_chart %}
+<section class="keep">
+  <h2>Sales over time</h2>
+  {{ day_chart }}
+</section>
+{% endif %}
+
+{% if sales['items'] %}
+<section class="keep">
+  <h2>What sold</h2>
+  {{ bar_table(items, sales.item_column, 'Sales') }}
+</section>
+{% endif %}
+
+{% if sales.payments %}
+<section class="keep">
+  <h2>How customers paid</h2>
+  {{ bar_table(payments, 'Payment', 'Sales') }}
+</section>
+{% endif %}
+
+{% for group in groups %}
+<section class="keep">
+  <h2>Sales by {{ group.column }}</h2>
+  {{ bar_table(group.rows, group.column, 'Sales') }}
+</section>
+{% endfor %}
+
+{% if sales.weekdays %}
+<section class="keep">
+  <h2>Average sales by weekday</h2>
+  {{ bar_table(weekdays, 'Weekday', 'Average', show_share=false) }}
+  <p class="note">Counts only days that have sales in the file.</p>
+</section>
+{% endif %}
+
+{% if periods.rows | length > 1 %}
+<section{% if periods.rows | length <= 40 %} class="keep"{% endif %}>
+  <h2>{{ periods.heading }}</h2>
+  {% macro period_table(rows, total=false) %}
+  <table class="figures">
+    <thead><tr><th scope="col">Date</th><th scope="col" class="n">Sales</th></tr></thead>
+    <tbody>{% for row in rows %}<tr{% if row.best %} class="best-row"{% endif %}><td>{{ row.label }}{% if row.detail %}<span class="note">, {{ row.detail }}</span>{% endif %}</td><td class="n">{{ money(row.total) }}</td></tr>{% endfor %}</tbody>
+    {% if total %}<tfoot><tr><td>Total</td><td class="n">{{ money(sales.total) }}</td></tr></tfoot>{% endif %}
+  </table>
+  {% endmacro %}
+  {% if periods.rows | length > 12 %}
+  {% set half = (periods.rows | length + 1) // 2 %}
+  <table class="pair"><tr><td>{{ period_table(periods.rows[:half]) }}</td><td>{{ period_table(periods.rows[half:], total=true) }}</td></tr></table>
   {% else %}
-  <p class="empty-note">No key findings available.</p>
+  {{ period_table(periods.rows, total=true) }}
   {% endif %}
 </section>
+{% endif %}
+{% endif %}
+
+{% if findings %}
+<section>
+  <h2>{{ 'Also worth knowing' if sales else 'What stands out' }}</h2>
+  <ul>{% for item in findings %}<li>{{ item }}</li>{% endfor %}</ul>
+</section>
+{% endif %}
 
 {% for key, sec in chart_sections %}
-<section id="sec-{{ key }}" data-reveal>
-  <div class="section-head"><h2>{{ sec.heading }}</h2></div>
-  {% if sec.blurb %}<p class="section-blurb">{{ sec.blurb }}</p>{% endif %}
-  {% for c in sec.charts %}
-  <div class="chart-card" id="chart-{{ c.id }}" data-reveal>
-    <div class="chart-head">
-      <div>
-        <h3>{{ c.title }}</h3>
-        {% if c.subtitle %}<p class="chart-sub">{{ c.subtitle }}</p>{% endif %}
-      </div>
-    </div>
-    {% set overview = c.plain_summary or c.why_it_matters %}
-    {% if overview %}<p class="chart-desc">{{ overview | abbr_glossary(glossary) }}</p>{% endif %}
-    {% if c.descriptive %}<p class="chart-read"><span class="lbl">What it shows</span>{{ c.descriptive | abbr_glossary(glossary) }}</p>{% endif %}
-    {% if c.diagnostic %}<p class="chart-read"><span class="lbl">Why it looks this way</span>{{ c.diagnostic | abbr_glossary(glossary) }}</p>{% endif %}
-    {% if c.why_it_matters and c.why_it_matters != overview %}<p class="chart-read is-why"><span class="lbl">So what</span>{{ c.why_it_matters | abbr_glossary(glossary) }}</p>{% endif %}
-    {% if c.llm_caption %}<p class="llm-caption">{{ c.llm_caption | abbr_glossary(glossary) }}</p>{% endif %}
-    {% if c.annotations %}
-    <div class="chips">
-      {% for a in c.annotations %}{% if a.label %}
-      <span class="chip">{{ a.label }}{% if a.value is defined and a.value is not none and a.value != '' %}:&nbsp;<strong>{% if a.value is number %}{{ a.value | humnum }}{% else %}{{ a.value }}{% endif %}</strong>{% endif %}</span>
-      {% endif %}{% endfor %}
-    </div>
-    {% endif %}
-    {% if c.render == 'echarts' and c.option_json and has_interactive and c.img_b64 %}
-    <div class="echart" id="ec-{{ c.id }}" data-option="{{ c.option_json }}"></div>
-    <img class="chart-static" src="{{ c.img_b64 }}" alt="{{ c.alt_text }}">
-    {% elif c.img_b64 %}
+<section id="sec-{{ key }}">
+  <h2>{{ sec.heading }}</h2>
+  {% for c in sec.charts if c.img_b64 %}
+  <figure class="keep">
+    <h3>{{ c.title }}</h3>
+    {% set text = c.llm_caption or c.descriptive or c.plain_summary or c.why_it_matters %}
+    {% if text %}<p>{{ text }}</p>{% endif %}
+    {% if c.diagnostic and c.diagnostic != text %}<p class="note">{{ c.diagnostic }}</p>{% endif %}
     <img class="chart-img" src="{{ c.img_b64 }}" alt="{{ c.alt_text }}">
-    {% endif %}
-  </div>
+  </figure>
   {% endfor %}
 </section>
 {% endfor %}
 
-{% if narrative.risks_and_caveats or narrative.recommendations %}
-<div class="two-col">
+<section id="method">
+  <h2>How these figures were made</h2>
+  {% if sales %}
+  <p>Sales come from the column {{ sales.amount_from }} and dates from {{ sales.date_column }}. If your sales are in another column, these figures are not right.
+    {% if not sales.counted_by_receipt %}No receipt number was found, so each line counts as one sale.{% endif %}</p>
+  {% endif %}
+  {% if cautions %}
+  <h3>Please check</h3>
+  <ul>{% for item in cautions %}<li>{{ item }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if facts.source_totals and facts.source_totals.left_out_rows %}
+  <h3>Lines that were not counted</h3>
+  <ul>{% for row in facts.source_totals.left_out_rows %}<li>Line {{ row.line }} ({{ row.reason }}): {{ row.text }}</li>{% endfor %}</ul>
+  {% endif %}
   {% if narrative.risks_and_caveats %}
-  <div class="panel" data-reveal>
-    <h3>Risks &amp; Caveats</h3>
-    <ul>
-      {% for risk in narrative.risks_and_caveats %}
-      <li>{{ risk }}</li>
-      {% endfor %}
-    </ul>
-  </div>
+  <h3>Keep in mind</h3>
+  <ul>{% for risk in narrative.risks_and_caveats %}<li>{{ risk }}</li>{% endfor %}</ul>
   {% endif %}
-  {% if narrative.recommendations %}
-  <div class="panel" id="recommendations" data-reveal>
-    <h3>Recommended Next Steps</h3>
-    <p class="section-blurb">Practical actions based on what the data shows.</p>
-    <ul>
-      {% for rec in narrative.recommendations %}
-      <li>{{ rec | abbr_glossary(glossary) }}</li>
-      {% endfor %}
-    </ul>
-  </div>
-  {% endif %}
-</div>
-{% endif %}
-
-<div id="appendix" data-reveal>
-<h2>Technical Appendix</h2>
-<p class="empty-note">Detailed workings behind the summary above — open a section when you need the underlying tables.</p>
-
-{% macro filter_box() %}
-<input class="search-box needs-js" type="search" placeholder="Filter rows…" aria-label="Filter table rows">
-<span class="no-match-note">No matching rows.</span>
-{% endmacro %}
-
-{% if facts.data_quality.derived_metric_reconciliation %}
-<details class="tech">
-  <summary>⚠ Derived Metric Divergence</summary>
-  <p class="empty-note">
-    The source data already contains a column matching one of the pipeline's derived business metrics, but
-    the two disagree beyond tolerance (r &lt; 0.99 or mean absolute % difference &gt; 1%). This means the
-    derivation formula or its source-column resolution is likely wrong for this dataset - treat the
-    affected derived metric as unreliable until reviewed.
-  </p>
-  <table>
-    <tr><th>Derived Column</th><th>Matched Source Column</th><th>Correlation (r)</th><th>MAPE %</th><th>Rows Compared</th></tr>
-    {% for item in facts.data_quality.derived_metric_reconciliation %}
-    <tr>
-      <td>{{ item.derived_column }}</td><td>{{ item.matched_source_column }}</td>
-      <td>{{ item.correlation }}</td><td>{{ item.mape_pct }}</td><td>{{ item.n }}</td>
-    </tr>
-    {% endfor %}
+  <div class="keep"><h3>Checks</h3>
+  <table class="figures checks">
+    <thead><tr><th scope="col">Check</th><th scope="col">Result</th></tr></thead>
+    <tbody>{% for row in checks %}<tr><td>{{ row.check }}</td><td>{{ row.result }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if column_totals %}
+  <h3>{{ 'Columns with something to note' if sales else 'Every number column, added up twice' }}</h3>
+  <table class="figures">
+    <thead><tr><th scope="col">Column</th><th scope="col" class="n">Your file</th><th scope="col" class="n">This report</th><th scope="col">Result</th></tr></thead>
+    <tbody>{% for row in column_totals %}<tr><td>{{ row.column }}</td><td class="n">{{ money(row.source_total) }}</td><td class="n">{{ money(row.final_total) }}</td><td>{{ row.note }}</td></tr>{% endfor %}</tbody>
   </table>
-</details>
-{% endif %}
-{% if facts.data_quality_detail %}
-<details class="tech" open>
-  <summary>Data quality detail</summary>
-{% set dqd = facts.data_quality_detail %}
-{{ filter_box() }}
-<h2>Data Quality Detail</h2>
-<h3>Duplicate Handling</h3>
-<ul>
-  <li>Duplicates detected: {{ dqd.duplicates.exact_duplicates_detected }}</li>
-  {% if dqd.duplicates.near_duplicates_detected %}
-  <li>Near-duplicates detected: {{ dqd.duplicates.near_duplicates_detected }}</li>
   {% endif %}
-  <li>Action: {{ dqd.duplicates.action }}</li>
-  {% if dqd.duplicates.near_duplicates_detected %}
-  <li>Near-duplicate action: {{ dqd.duplicates.near_duplicate_action }}</li>
-  {% endif %}
-</ul>
-<h3>Missing Values</h3>
-{% if dqd.has_missing %}
-<table>
-  <tr><th>Column</th><th>Missing Count</th><th>Missing %</th><th>Action</th></tr>
-  {% for row in dqd.missing_values %}
-  <tr>
-    <td>{{ row.column }}</td><td>{{ row.missing_count }}</td>
-    <td>{{ row.missing_pct }}%</td><td>{{ row.action }}</td>
-  </tr>
-  {% endfor %}
-</table>
-{% else %}
-<p class="empty-note">No missing values detected in the source dataset.</p>
-{% endif %}
-</details>
-{% endif %}
+  <p class="note">{{ wording_note }}</p>
+</section>
 
-{% if facts.top_correlations %}
-<details class="tech">
-  <summary>Correlations between columns</summary>
-{{ filter_box() }}
-<h2>Top Correlations</h2>
-<p class="empty-note">Computed on your own values after formatting was cleaned up. No amounts were filled in, capped, or rescaled.</p>
-<table>
-  <tr><th>Column 1</th><th>Column 2</th><th>Pearson r</th><th>Strength</th><th>Direction</th></tr>
-  {% for pair in facts.top_correlations %}
-  <tr>
-    <td>{{ pair.col1 }}</td><td>{{ pair.col2 }}</td>
-    <td>{{ pair.pearson_r }}</td><td>{{ pair.strength }}</td><td>{{ pair.direction }}</td>
-  </tr>
-  {% endfor %}
-</table>
-</details>
-{% endif %}
-
-{% if facts.excluded_columns and (facts.excluded_columns.flagged_columns or facts.excluded_columns.excluded_pairs) %}
-<details class="tech">
-  <summary>Excluded columns (IDs / artifacts)</summary>
-{{ filter_box() }}
-<h2>Excluded — Likely IDs or Artifacts</h2>
-<p class="empty-note">These columns look like identifiers or external-model outputs rather than business signals, so they are excluded from the headline findings above.</p>
-{% if facts.excluded_columns.flagged_columns %}
-<p><strong>Flagged columns:</strong> {{ facts.excluded_columns.flagged_columns | join(", ") }}</p>
-{% endif %}
-{% if facts.excluded_columns.excluded_pairs %}
-<table>
-  <tr><th>Column 1</th><th>Column 2</th><th>Pearson r</th><th>Strength</th><th>Direction</th></tr>
-  {% for pair in facts.excluded_columns.excluded_pairs %}
-  <tr>
-    <td>{{ pair.col1 }}</td><td>{{ pair.col2 }}</td>
-    <td>{{ pair.pearson_r }}</td><td>{{ pair.strength }}</td><td>{{ pair.direction }}</td>
-  </tr>
-  {% endfor %}
-</table>
-{% endif %}
-</details>
-{% endif %}
-
-{% if facts.formulaic_pairs %}
-<details class="tech">
-  <summary>Known formula relationships</summary>
-{{ filter_box() }}
-<h2>Excluded — Known Formula Relationships</h2>
-<p class="empty-note">One column in each pair is a direct formula of the other (e.g. profit = revenue &minus; cost) — tautological, not an insight.</p>
-<table>
-  <tr><th>Column 1</th><th>Column 2</th><th>Pearson r</th><th>Strength</th><th>Direction</th></tr>
-  {% for pair in facts.formulaic_pairs %}
-  <tr>
-    <td>{{ pair.col1 }}</td><td>{{ pair.col2 }}</td>
-    <td>{{ pair.pearson_r }}</td><td>{{ pair.strength }}</td><td>{{ pair.direction }}</td>
-  </tr>
-  {% endfor %}
-</table>
-</details>
-{% endif %}
-
-{% if facts.significant_trends %}
-<details class="tech">
-  <summary>Trend statistics per column</summary>
-{{ filter_box() }}
-<h2>Significant Trends</h2>
-<table>
-  <tr><th>Column</th><th>Trend</th><th>r²</th><th>p-value</th></tr>
-  {% for trend in facts.significant_trends %}
-  <tr>
-    <td>{{ trend.column }}</td><td>{{ trend.trend }}</td>
-    <td>{{ trend.r_squared }}</td><td>{{ trend.p_value }}</td>
-  </tr>
-  {% endfor %}
-</table>
-</details>
-{% endif %}
-
-{% if facts.rankings %}
-<details class="tech">
-  <summary>Top / bottom rankings</summary>
-{{ filter_box() }}
-<h2>Top / Bottom Rankings</h2>
-{% for cat_col, data in facts.rankings.items() %}
-<h3>{{ cat_col }} (showing {{ data.top | length + data.bottom | length }} of {{ data.total_categories }} categories)</h3>
-<table>
-  <tr><th>Rank</th><th>{{ cat_col }}</th><th>Total {{ data.metric_label or "Revenue" }}</th><th>Share %</th></tr>
-  {% for row in data.top %}
-  <tr><td>Top</td><td>{{ row[cat_col] }}</td><td>{{ row.total_revenue }}</td><td>{{ row.revenue_share_pct }}</td></tr>
-  {% endfor %}
-  {% for row in data.bottom %}
-  <tr><td>Bottom</td><td>{{ row[cat_col] }}</td><td>{{ row.total_revenue }}</td><td>{{ row.revenue_share_pct }}</td></tr>
-  {% endfor %}
-</table>
-{% endfor %}
-</details>
-{% endif %}
-
-{% if facts.profit_breakdown %}
-<details class="tech">
-  <summary>Profit breakdown</summary>
-{{ filter_box() }}
-<h2>Profit Breakdown</h2>
-{% for cat_col, data in facts.profit_breakdown.items() %}
-<h3>{{ cat_col }} (showing {{ data.top | length + data.bottom | length }} of {{ data.total_categories }} categories)</h3>
-<table>
-  <tr><th>Rank</th><th>{{ cat_col }}</th><th>Total Profit</th><th>Share %</th></tr>
-  {% for row in data.top %}
-  <tr><td>Top</td><td>{{ row[cat_col] }}</td><td>{{ row.total_profit }}</td><td>{{ row.profit_share_pct }}</td></tr>
-  {% endfor %}
-  {% for row in data.bottom %}
-  <tr><td>Bottom</td><td>{{ row[cat_col] }}</td><td>{{ row.total_profit }}</td><td>{{ row.profit_share_pct }}</td></tr>
-  {% endfor %}
-</table>
-{% endfor %}
-</details>
-{% endif %}
-
-{% set xdim = facts.cross_dimensional %}
-{% set lead_time = xdim.get('shipping_lead_time', {}) if xdim else {} %}
-{% if xdim and (xdim.discount_return_rate.buckets or xdim.rep_discount_margin.records or xdim.segment_order_value.records or xdim.region_shipping_cost.records or xdim.category_margin_trend or lead_time.get('distribution')) %}
-<details class="tech">
-  <summary>Cross-dimensional analysis</summary>
-{{ filter_box() }}
-<h2>Cross-Dimensional Analysis</h2>
-
-{% if xdim.discount_return_rate.buckets %}
-<h3>Return Rate by Discount Quartile</h3>
-<table>
-  <tr><th>Discount Range</th><th>Return Rate %</th><th>Records</th></tr>
-  {% for bucket in xdim.discount_return_rate.buckets %}
-  <tr><td>{{ bucket.discount_range }}</td><td>{{ bucket.return_rate_pct }}</td><td>{{ bucket.records }}</td></tr>
-  {% endfor %}
-</table>
-{% endif %}
-
-{% if xdim.rep_discount_margin.records %}
-<h3>Avg Discount % and Margin by {{ xdim.rep_discount_margin.rep_column }}</h3>
-<table>
-  <tr><th>{{ xdim.rep_discount_margin.rep_column }}</th><th>Avg Discount %</th><th>Avg Margin %</th></tr>
-  {% for r in xdim.rep_discount_margin.records[:10] %}
-  <tr><td>{{ r[xdim.rep_discount_margin.rep_column] }}</td><td>{{ r.avg_discount_pct }}</td><td>{{ r.avg_margin_pct }}</td></tr>
-  {% endfor %}
-</table>
-{% endif %}
-
-{% if xdim.segment_order_value.records %}
-<h3>Avg Order Value by {{ xdim.segment_order_value.segment_column }}</h3>
-<table>
-  <tr><th>{{ xdim.segment_order_value.segment_column }}</th><th>Avg Order Value</th></tr>
-  {% for r in xdim.segment_order_value.records %}
-  <tr><td>{{ r[xdim.segment_order_value.segment_column] }}</td><td>{{ r.avg_order_value }}</td></tr>
-  {% endfor %}
-</table>
-{% endif %}
-
-{% if xdim.region_shipping_cost.records %}
-<h3>Avg Shipping Cost by {{ xdim.region_shipping_cost.region_column }}</h3>
-<table>
-  <tr><th>{{ xdim.region_shipping_cost.region_column }}</th><th>Avg Shipping Cost</th></tr>
-  {% for r in xdim.region_shipping_cost.records %}
-  <tr><td>{{ r[xdim.region_shipping_cost.region_column] }}</td><td>{{ r.avg_shipping_cost }}</td></tr>
-  {% endfor %}
-</table>
-{% endif %}
-{% if lead_time.get('distribution') %}
-<h3>Shipping Lead Time</h3>
-<p>Orders took {{ lead_time.distribution.mean_days }} days on average to ship, with a median of {{ lead_time.distribution.median_days }} days and a range of {{ lead_time.distribution.min_days }} to {{ lead_time.distribution.max_days }} days.</p>
-{% for dimension, data in lead_time.get('by_dimension', {}).items() %}
-<h4>Lead Time by {{ dimension }}</h4>
-<table>
-  <tr><th>{{ dimension }}</th><th>Mean Days</th><th>Median Days</th><th>Orders</th></tr>
-  {% for row in data.top %}
-  <tr><td>{{ row[dimension] }}</td><td>{{ row.mean_days }}</td><td>{{ row.median_days }}</td><td>{{ row.orders }}</td></tr>
-  {% endfor %}
-</table>
-{% endfor %}
-{% endif %}
-
-{% if xdim.category_margin_trend %}
-<p class="empty-note">Profit margin by product category over time is shown in the Direction of travel section above.</p>
-{% endif %}
-</details>
-{% endif %}
-
-{% if facts.category_normalization %}
-<details class="tech">
-  <summary>Category normalization audit</summary>
-{{ filter_box() }}
-<h2>Normalization Applied</h2>
-<p class="empty-note">Only low-impact category spelling variants were merged after case/separator folding.</p>
-<table>
-  <tr><th>Column</th><th>Raw Value</th><th>Canonical Value</th><th>Row Count</th></tr>
-  {% for row in facts.category_normalization %}
-  <tr><td>{{ row.column }}</td><td>{{ row.raw }}</td><td>{{ row.canonical }}</td><td>{{ row.row_count }}</td></tr>
-  {% endfor %}
-</table>
-</details>
-{% endif %}
-
-{% if (facts.anomalies and facts.anomalies.unique_flagged_rows) or (facts.anomalies and facts.anomalies.data_quality_issue_rows) %}
-<details class="tech">
-  <summary>Anomalies &amp; data-quality issues</summary>
-{{ filter_box() }}
-<h2>Anomalies &amp; Data-Quality Issues</h2>
-{% if facts.anomalies.unique_flagged_rows %}
-<h3>Statistical Outliers</h3>
-<p>
-  {{ facts.anomalies.statistical_outlier_rows }} rows ({{ facts.anomalies.statistical_outlier_row_pct }}%) flagged as statistical outliers across
-  {{ facts.anomalies.flagged_columns }} column(s). These are extreme distributional values, not automatically data-quality errors.
-  Each column uses a z-score threshold of
-  {{ facts.anomalies.z_threshold }} on its raw or log-transformed values (log-transformed for
-  right-skewed columns) or a wider IQR rule for skewed columns with non-positive values, so the
-  method adapts to each column's distribution instead of assuming normality everywhere.
-</p>
-{% endif %}
-{% if facts.anomalies.prioritized_anomalies %}
-<h3>Business Impact of Unusual Entries</h3>
-<table>
-  <tr><th>Column</th><th>Flagged Values</th><th>Estimated Business Impact</th></tr>
-  {% for item in facts.anomalies.prioritized_anomalies %}
-  <tr><td>{{ item.column }}</td><td>{{ item.flagged_count }}</td><td>{{ item.business_impact }}</td></tr>
-  {% endfor %}
-</table>
-{% endif %}
-<h3>Structural Data-Quality Issues</h3>
-{% if facts.anomalies.data_quality_issue_rows %}
-<p>
-  {{ facts.anomalies.data_quality_issue_rows }} rows ({{ facts.anomalies.data_quality_issue_row_pct }}%)
-  violate the structural checks performed on this dataset{% if facts.anomalies.rules_checked %}: {{ facts.anomalies.rules_checked | join(', ') }}{% endif %}.
-  Unlike statistical outliers, these are genuine defects and drive the Data Quality Score penalty.
-</p>
-{% if facts.anomalies.issues_by_rule %}
-<table>
-  <tr><th>Rule</th><th>Rows Flagged</th><th>Review</th></tr>
-  {% for rule, count in facts.anomalies.issues_by_rule.items() %}
-  {% set detail = facts.anomalies.rule_details.get(rule, {}) %}
-  <tr><td>{{ rule }}</td><td>{{ count }}</td><td>{% if detail.review_required %}Human review required{% else %}Automatic check{% endif %}</td></tr>
-  {% if detail.review_required and detail.example_rows %}
-  <tr><td colspan="3"><strong>Example rows:</strong> {{ detail.example_rows | tojson }}</td></tr>
-  {% endif %}
-  {% endfor %}
-</table>
-{% endif %}
-{% else %}
-<p class="empty-note">No structural data-quality violations detected.</p>
-{% endif %}
-</details>
-{% endif %}
-</div>
-
-{% set grounding = narrative.claims_grounding %}
-{% if grounding and grounding.claims_checked %}
-<section data-reveal>
-<h2>Internal Consistency Check</h2>
-<p>
-  Internal consistency: {{ grounding.claims_grounded }} of {{ grounding.claims_checked }} narrative
-  figures match pipeline output (confidence {{ grounding.confidence }}).
-  {% if grounding.claims_flagged %}
-    {{ grounding.claims_flagged }} figure(s) could not be matched and should be double-checked.
-    <ul>
-      {% for claim in grounding.flagged_examples %}
-      <li>{{ claim.source }}: {{ claim.value }} could not be matched to the deterministic pipeline facts.</li>
-      {% endfor %}
-    </ul>
-  {% endif %}
-  This only checks the narrative against the pipeline&rsquo;s own intermediate values &mdash; it does
-  not verify those values against the original source data.
-</p>
-{% set recon = facts.validation.ground_truth_reconciliation %}
-<p>
-  <strong>Ground-truth reconciliation (separate check):</strong>
-  {% if recon %}
-    pipeline output vs. the source dataset &mdash;
-    {{ "PASS" if recon.status == "pass" else ("WARN" if recon.status == "warn" else "FAIL") }}
-    ({{ recon.detail }}).
-  {% else %}
-    verified independently by the Phase&nbsp;1 reconciliation test harness
-    (tests/test_ground_truth_reconciliation.py), which checks the pipeline&rsquo;s numbers against
-    the raw source CSV.
-  {% endif %}
-</p>
+{% if show_workings %}
+<section id="workings">
+  <h2>Supporting tables</h2>
+  {% include '_workings.html.jinja' %}
 </section>
 {% endif %}
 
-{% if glossary %}
-<section id="glossary" data-reveal>
-<h2>Glossary</h2>
-<p class="empty-note">Hover any dotted-underlined term in this report to see its explanation.</p>
-<div class="glossary-grid">
-  {% for term, explanation in glossary.items() %}
-  <div><strong>{{ term }}</strong><br><span style="color:var(--muted); font-size:10pt;">{{ explanation }}</span></div>
-  {% endfor %}
-</div>
-</section>
-{% endif %}
-
-<div class="footer">
-  <span>Validation score: {% if facts.validation.overall_validation_score is not none %}{{ facts.validation.overall_validation_score | round(0, 'common') | int }}/100{% else %}not available{% endif %}</span>
-  <span>Cohen&rsquo;s kappa: {{ facts.validation.cohen_kappa }}</span>
-  <span>Pipeline confidence: {{ facts.reliability.overall_confidence }} ({{ facts.reliability.decision_readiness }})</span>
-  <span>Narrative: {{ narrative_provenance.label if narrative_provenance else narrative.source }}{% if narrative_provenance %} &mdash; {{ narrative_provenance.engine }}{% if narrative_provenance.claims_checked %}; {{ narrative_provenance.claims_grounded }}/{{ narrative_provenance.claims_checked }} claims verified{% endif %}{% endif %}</span>
-</div>
-
+<footer class="end">
+  <p>AnalyzeAI. Clear sales reports for small shops.</p>
+</footer>
 </main>
-</div>
-
-<button class="to-top needs-js" id="toTop" type="button" title="Back to top" aria-label="Back to top">↑</button>
-
-{% if has_interactive %}
-{% autoescape false %}<script>{{ echarts_lib }}</script>{% endautoescape %}
-{% endif %}
-<script>
-(function () {
-  function humanize(value) {
-    if (value === null || value === undefined || isNaN(Number(value))) return String(value === undefined ? '' : value);
-    var n = Number(value), sign = n < 0 ? '-' : '', a = Math.abs(n);
-    function trim(s) { return s.replace(/\.?0+$/, ''); }
-    if (a >= 1e9) return sign + trim((a / 1e9).toFixed(2)) + 'B';
-    if (a >= 1e6) return sign + trim((a / 1e6).toFixed(2)) + 'M';
-    if (a >= 1e3) return sign + trim((a / 1e3).toFixed(2)) + 'K';
-    if (a % 1 === 0 && a < 1e3) return sign + String(a);
-    return sign + String(+a.toFixed(2));
-  }
-  function makeFormatter(fmt, symbol) {
-    return function (value) {
-      if (value === null || value === undefined || isNaN(Number(value))) return '';
-      var body = humanize(value);
-      if (fmt === 'percent') return body + '%';
-      if (fmt === 'currency') return symbol + body;
-      return body;
-    };
-  }
-
-  /* One broken widget must never take down the page: every init block below
-     runs inside safe(), so a missing element or throwing library degrades
-     that widget only — sections stay visible and static images stay usable. */
-  function safe(block) {
-    try { block(); } catch (err) { if (window.console) console.warn('report init:', err); }
-  }
-
-  var instances = [];
-  {% if has_interactive %}
-  document.querySelectorAll('.echart').forEach(function (el) {
-    try {
-      var rawOption = el.getAttribute('data-option');
-      if (!rawOption) return;
-      var option = JSON.parse(rawOption);
-      var fmt = option.__fmt || 'number', symbol = option.__symbol || '';
-      delete option.__fmt; delete option.__symbol;
-      var vf = makeFormatter(fmt, symbol);
-      ['xAxis', 'yAxis'].forEach(function (axisName) {
-        var axes = option[axisName];
-        if (!axes) return;
-        if (!Array.isArray(axes)) axes = [axes];
-        axes.forEach(function (ax) {
-          if (ax && ax.type === 'value') ax.axisLabel = Object.assign({}, ax.axisLabel, { formatter: vf });
-        });
-      });
-      if (option.tooltip) option.tooltip.valueFormatter = vf;
-      // Bar/data labels print the raw number by default (e.g. "1234567") while
-      // the axis and tooltip show the compact form ("$1.2M") right next to them —
-      // besides being inconsistent, a long raw number squeezed above a narrow bar
-      // is exactly what overflows and reads as cut-off text. Keep every on-chart
-      // label using the same compact formatter.
-      (Array.isArray(option.series) ? option.series : [option.series]).forEach(function (s) {
-        if (s && s.label && s.label.show) {
-          s.label = Object.assign({}, s.label, { formatter: function (p) { return vf(p.value); } });
-        }
-      });
-      var chart = echarts.init(el, null, { renderer: 'canvas' });
-      chart.setOption(option);
-      el.__chartInstance = chart;
-      instances.push(chart);
-    } catch (err) {
-      el.style.display = 'none';
-      var img = el.parentElement.querySelector('.chart-static');
-      if (img) img.style.display = 'block';
-    }
-  });
-  {% endif %}
-
-  // ── theme toggle ────────────────────────────────────────────────────────
-  safe(function () {
-    var themeBtn = document.getElementById('themeToggle');
-    if (!themeBtn) return;
-    function syncThemeIcon() {
-      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
-      themeBtn.textContent = dark ? '☾' : '☀';
-    }
-    themeBtn.addEventListener('click', function () {
-      var dark = document.documentElement.getAttribute('data-theme') === 'dark';
-      var next = dark ? 'light' : 'dark';
-      document.documentElement.setAttribute('data-theme', next);
-      try { localStorage.setItem('ir-theme', next); } catch (e) {}
-      syncThemeIcon();
-    });
-    syncThemeIcon();
-  });
-
-  // ── reading progress + back-to-top ─────────────────────────────────────
-  safe(function () {
-    var bar = document.getElementById('progressBar');
-    var toTop = document.getElementById('toTop');
-    if (!bar || !toTop) return;
-    function onScroll() {
-      var doc = document.documentElement;
-      var max = doc.scrollHeight - window.innerHeight;
-      bar.style.width = (max > 0 ? Math.min(100, (window.scrollY / max) * 100) : 0) + '%';
-      toTop.classList.toggle('show', window.scrollY > 600);
-    }
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
-    toTop.addEventListener('click', function () { window.scrollTo({ top: 0, behavior: 'smooth' }); });
-  });
-
-  // ── scrollspy (topnav + sidenav) ───────────────────────────────────────
-  safe(function () {
-    var links = Array.prototype.slice.call(document.querySelectorAll('[data-target]'));
-    var targets = links.map(function (l) { return document.getElementById(l.getAttribute('data-target')); })
-                       .filter(Boolean);
-    if ('IntersectionObserver' in window && targets.length) {
-      var spy = new IntersectionObserver(function (entries) {
-        entries.forEach(function (entry) {
-          if (!entry.isIntersecting) return;
-          var id = entry.target.id;
-          links.forEach(function (l) { l.classList.toggle('active', l.getAttribute('data-target') === id); });
-        });
-      }, { rootMargin: '-70px 0px -66% 0px', threshold: 0 });
-      targets.forEach(function (t) { spy.observe(t); });
-    }
-  });
-
-  // ── reveal on scroll ───────────────────────────────────────────────────
-  /* Content visibility must never depend on this succeeding: a fallback
-     timer force-reveals anything the observer missed (or that never ran). */
-  safe(function () {
-    var revealEls = Array.prototype.slice.call(document.querySelectorAll('[data-reveal]:not(.revealed)'));
-    function revealAll() { revealEls.forEach(function (el) { el.classList.add('revealed'); }); }
-    if ('IntersectionObserver' in window) {
-      try {
-        var revealer = new IntersectionObserver(function (entries) {
-          entries.forEach(function (entry) {
-            if (entry.isIntersecting) { entry.target.classList.add('revealed'); revealer.unobserve(entry.target); }
-          });
-        }, { threshold: 0.08 });
-        revealEls.forEach(function (el) { revealer.observe(el); });
-        setTimeout(revealAll, 4000); // absolute backstop — nothing stays hidden
-      } catch (e) { revealAll(); }
-    } else {
-      revealAll();
-    }
-  });
-
-  // ── animated KPI counters (pure-number values only) ────────────────────
-  safe(function () {
-    var reduceMotion = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!reduceMotion && 'IntersectionObserver' in window) {
-    var counterObs = new IntersectionObserver(function (entries) {
-      entries.forEach(function (entry) {
-        if (!entry.isIntersecting) return;
-        counterObs.unobserve(entry.target);
-        var el = entry.target, finalText = el.textContent.trim();
-        if (!/^[\d,]+$/.test(finalText)) return;
-        var target = parseInt(finalText.replace(/,/g, ''), 10);
-        var start = null, dur = 750;
-        function step(ts) {
-          if (!start) start = ts;
-          var p = Math.min(1, (ts - start) / dur);
-          var eased = 1 - Math.pow(1 - p, 3);
-          el.textContent = Math.round(target * eased).toLocaleString();
-          if (p < 1) requestAnimationFrame(step); else el.textContent = finalText;
-        }
-        requestAnimationFrame(step);
-      });
-    }, { threshold: 0.4 });
-    document.querySelectorAll('.kpi-value').forEach(function (el) { counterObs.observe(el); });
-  }
-  });
-
-  // ── appendix table filters ─────────────────────────────────────────────
-  document.querySelectorAll('.search-box').forEach(function (box) {
-    safe(function () {
-      var container = box.closest('details');
-      if (!container) return;
-      var note = container.querySelector('.no-match-note');
-      box.addEventListener('input', function () {
-        var q = box.value.trim().toLowerCase();
-        var anyRow = false, anyVisible = false;
-        container.querySelectorAll('table tr').forEach(function (row) {
-          if (row.querySelector('th')) return;
-          anyRow = true;
-          var show = !q || row.textContent.toLowerCase().indexOf(q) !== -1;
-          row.style.display = show ? '' : 'none';
-          if (show) anyVisible = true;
-        });
-        if (note) note.style.display = (anyRow && q && !anyVisible) ? 'inline' : 'none';
-      });
-    });
-  });
-
-  // ── resize interactive charts with the window ──────────────────────────
-  safe(function () {
-    window.addEventListener('resize', function () { instances.forEach(function (c) { c.resize(); }); });
-  });
-})();
-</script>
-
+<button class="print" type="button" onclick="window.print()">Print</button>
 </body>
 </html>

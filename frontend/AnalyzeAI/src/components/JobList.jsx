@@ -3,9 +3,10 @@ import { Link } from "react-router-dom";
 import { Download, Loader2, Trash2 } from "lucide-react";
 import ConfirmDialog from "@/components/ui/dialog";
 import { saveReport } from "@/lib/api";
+import { shortDate } from "@/lib/format";
 
 const STATUS = {
-  done: { label: "Complete", tone: "text-success" },
+  done: { label: "Ready", tone: "text-success" },
   error: { label: "Failed", tone: "text-danger" },
   cancelled: { label: "Cancelled", tone: "text-ink-muted" },
   noReport: { label: "No report", tone: "text-warning" },
@@ -51,8 +52,8 @@ export default function JobList({ jobs, onDelete, deletingIds }) {
   return (
     <div>
       {error && <p role="alert" className="mb-3 text-sm text-danger">{error}</p>}
-      <div className="rounded-panel border border-line bg-surface">
-        <div aria-hidden="true" className={`hidden border-b border-line px-5 py-3 text-sm text-ink-muted ${COLUMNS}`}>
+      <div className="border-[1.5px] border-rule bg-surface">
+        <div aria-hidden="true" className={`hidden border-b-[1.5px] border-rule px-5 py-3 font-semibold text-accent-ink ${COLUMNS}`}>
           <span>File</span><span>Date</span><span className="text-right">Rows</span><span className="text-right">Confidence</span><span>Status</span><span />
         </div>
         <ul className="divide-y divide-line">
@@ -60,14 +61,14 @@ export default function JobList({ jobs, onDelete, deletingIds }) {
             <li key={job.id} className={`flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 ${COLUMNS}`}>
               <div className="min-w-0 basis-full md:basis-auto">
                 {job.status === "done" ? (
-                  <Link to={`/analyze/${job.id}`} title={job.file} className="block truncate py-1 font-medium text-ink underline-offset-4 hover:text-accent-ink hover:underline">
+                  <Link to={`/analyze/${job.id}`} title={job.file} className="block truncate py-1 text-lg font-semibold underline-offset-4 hover:text-accent-ink hover:underline">
                     {job.file}
                   </Link>
                 ) : (
-                  <span title={job.file} className="block truncate py-1 font-medium text-ink">{job.file}</span>
+                  <span title={job.file} className="block truncate py-1 text-lg font-semibold">{job.file}</span>
                 )}
               </div>
-              <span className="tnum text-sm text-ink-secondary">{job.date}</span>
+              <span className="tnum text-sm text-ink-secondary">{job.date === "—" ? "–" : shortDate(job.date)}</span>
               <span className="tnum text-right text-sm text-ink-secondary">
                 {job.rows == null ? <span className="hidden md:inline">–</span> : <>{job.rows.toLocaleString()}<span className="md:hidden"> rows</span></>}
               </span>
@@ -94,12 +95,12 @@ export default function JobList({ jobs, onDelete, deletingIds }) {
 
       <ConfirmDialog
         open={asking !== null}
-        title="Delete this analysis?"
+        title="Delete this report?"
         confirmLabel="Delete"
         onConfirm={() => onDelete(asking.id)}
         onClose={() => setAsking(null)}
       >
-        {asking?.file} will be removed with its report and charts. This cannot be undone.
+        {asking?.file} will be removed with its figures and charts. This cannot be undone.
       </ConfirmDialog>
     </div>
   );
@@ -107,8 +108,8 @@ export default function JobList({ jobs, onDelete, deletingIds }) {
 
 export function JobListLoading() {
   return (
-    <div role="status" className="divide-y divide-line rounded-panel border border-line bg-surface">
-      <span className="sr-only">Loading your analyses…</span>
+    <div role="status" className="divide-y divide-line border-[1.5px] border-rule bg-surface">
+      <span className="sr-only">Loading your reports…</span>
       {[0, 1, 2].map((i) => (
         <div key={i} className="px-5 py-5"><div className="h-4 w-1/2 animate-pulse rounded bg-raised" /></div>
       ))}

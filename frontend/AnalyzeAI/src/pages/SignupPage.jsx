@@ -53,7 +53,7 @@ export default function SignupPage() {
 
   return (
     <AppLayout size="form" className="flex flex-col justify-center">
-      <h1 className="text-3xl font-bold">Create your account</h1>
+      <h1 className="text-4xl font-bold">Create your account</h1>
       <p className="mt-2 text-ink-secondary">Then upload a sales file and read your first report.</p>
 
       <form onSubmit={handleSubmit} noValidate className="mt-8 flex flex-col gap-5">

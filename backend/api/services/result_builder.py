@@ -89,6 +89,7 @@ def build_result(job_id: str, state: dict[str, Any], filename: str | None) -> di
         "warnings": warnings,
         "flagged_issues": validation_report.get("flagged_issues", []) or [],
         "source_totals": validation_report.get("source_totals"),
+        "sales_total": validation_report.get("sales_total"),
         "semantic_tagging_agreement": validation_report.get("semantic_tagging_agreement", {}) or {},
     }
 

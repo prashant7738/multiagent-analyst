@@ -257,6 +257,10 @@ def _run(
 
         result = build_result(job_id, final_state, manager.get_job(job_id).filename if manager.get_job(job_id) else None)
 
+        charts_dir = get_settings().charts_dir
+        final_state = {**final_state, report_store.CHARTS_KEY: report_store.pack_charts(
+            [chart["url"].removeprefix("/plots/") for chart in result["charts"]], charts_dir)}
+
         # Drop the raw/cleaned DataFrames now that build_result() has extracted
         # everything it needs from them. Nothing downstream reads these back —
         # RAG indexing re-reads job.csv_path from disk itself (see rag_service.py)

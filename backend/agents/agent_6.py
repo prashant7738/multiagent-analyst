@@ -21,10 +21,11 @@ import base64
 from io import BytesIO
 import os
 import re
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
+from markupsafe import Markup
 
 from agents.agent_1 import GraphState
 from agents.llm_client import OPENAI_MODEL, chat_json
@@ -32,20 +33,17 @@ from agents.chart_render_static import render_spec_png
 from agents.analysis.sales import describe_sales
 from agents.dates import date_notes
 from agents.chart_spec import SECTION_BY_FAMILY
-from agents.echarts_options import option_json as echarts_option_json
+from agents.report_charts import day_chart, period_rows, with_rest
 from agents.report_style import (
-    humanize_currency,
     humanize_number,
     humanize_pct,
-    humanize_ratio,
-    titleize,
 )
 from main import update_reliability
 
 REPORTS_DIR = "outputs/reports"
 TEMPLATE_DIR = str(Path(__file__).resolve().parent.parent / "templates")
 TEMPLATE_NAME = "insight_report.html.jinja"
-ECHARTS_LIB_PATH = Path(TEMPLATE_DIR) / "assets" / "echarts.min.js"
+FONTS_DIR = Path(TEMPLATE_DIR) / "assets" / "fonts"
 
 TOP_CORRELATIONS_LIMIT = 5
 TOP_RANKING_LIMIT = 3
@@ -1728,67 +1726,32 @@ def _charts_output_dir(state) -> Path:
 
 
 def _build_chart_view_models(state, narrative: dict) -> list[dict]:
-    """Unified gallery entries consumed by the template.
+    """Charts that go beyond the sales sections, each as an embedded image with its text.
 
-    Every entry carries BOTH render targets:
-      * `option_json` — ECharts option for the interactive screen view
-      * `img_b64`     — static PNG twin for print/PDF/<noscript>
-
-    Legacy agent_4 PNG-only families arrive as render="image" specs; planner
-    specs get their static twin rendered on demand here.
-    
-    Deduplicates charts by ID to prevent the same chart from appearing multiple times.
+    Sales charts are left out: the template draws those as vector graphics from the same figures.
     """
     captions = narrative.get("chart_captions") or {}
     out_dir = _charts_output_dir(state)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    view_models = []
-    seen_ids = set()  # Track chart IDs to avoid duplicates
-    
+    view_models = {}
     for spec in state.get("chart_specs") or []:
-        if not isinstance(spec, dict):
+        if not isinstance(spec, dict) or str(spec.get("family", "")).startswith("sales_by_"):
             continue
-        
         chart_id = spec.get("id", "chart")
-        
-        # Skip if we've already included this chart ID
-        if chart_id in seen_ids:
-            print(f"[Agent 6] Skipping duplicate chart: {chart_id}")
+        if chart_id in view_models:
             continue
-        seen_ids.add(chart_id)
-        
-        png_path = spec.get("png_path")
-        if not png_path:
-            # Render the static twin lazily so print/PDF stays complete even
-            # when only the interactive path was planned up front.
-            png_path = render_spec_png(spec, str(out_dir))
-        img_b64 = _embed_png(Path(png_path)) if png_path else None
-
-        entry = {
+        png_path = spec.get("png_path") or render_spec_png(spec, str(out_dir))
+        view_models[chart_id] = {
             "id": chart_id,
-            "title": spec.get("title", ""),
-            "subtitle": spec.get("subtitle", ""),
-            "why_it_matters": spec.get("why_it_matters", ""),
-            "plain_summary": spec.get("plain_summary", ""),
-            "descriptive": spec.get("descriptive", ""),
-            "diagnostic": spec.get("diagnostic", ""),
+            **{key: spec.get(key, "") for key in ("title", "why_it_matters", "plain_summary", "descriptive", "diagnostic")},
             "llm_caption": captions.get(chart_id, ""),
             "alt_text": spec.get("alt_text") or spec.get("title", ""),
             "section": spec.get("section", "what_matters"),
             "priority": spec.get("priority") or 0.0,
-            "render": spec.get("render", "image"),
-            "annotations": spec.get("annotations") or [],
-            "option_json": "",
-            "img_b64": img_b64 or "",
+            "img_b64": (_embed_png(Path(png_path)) if png_path else None) or "",
         }
-        if spec.get("render") == "echarts":
-            try:
-                entry["option_json"] = echarts_option_json(spec)
-            except Exception:  # noqa: BLE001 — degrade to static image
-                entry["render"] = "image"
-        view_models.append(entry)
-    return view_models
+    return list(view_models.values())
 
 
 def _group_by_section(chart_entries: list[dict]) -> list[tuple[str, list[dict]]]:
@@ -1875,201 +1838,148 @@ def _kpi_cards(facts: dict) -> list[dict]:
     return cards
 
 
-def _dataset_intro(facts: dict) -> list[str]:
-    """Friendly 'what's in your data' sentences for non-technical readers,
-    built strictly from extracted pipeline facts."""
-    dataset = facts.get("dataset") or {}
-    quality = facts.get("data_quality") or {}
-    lines = []
-    rows = dataset.get("raw_rows")
-    cols = dataset.get("raw_cols")
-    if rows is not None and cols is not None:
-        try:
-            is_one_row = int(rows) == 1
-        except (TypeError, ValueError):
-            is_one_row = False
-        lines.append(
-            f"Your file contains <strong>{humanize_number(rows)}</strong> record{'' if is_one_row else 's'} "
-            f"with <strong>{humanize_number(cols)}</strong> pieces of information each."
-        )
-    removed = quality.get("duplicates_removed")
-    dup_rate = quality.get("duplicate_rate_pct")
-    if removed:
-        rate = f" ({dup_rate}% of rows)" if dup_rate else ""
-        lines.append(
-            f"We found and removed <strong>{humanize_number(removed)}</strong> duplicate record{'' if removed == 1 else 's'}{rate}, "
-            f"so nothing is counted twice."
-        )
-    missing_raw = quality.get("raw_missing_pct")
-    if missing_raw is not None and missing_raw > 0:
-        lines.append(
-            f"Some cells were empty ({float(missing_raw):g}% of the file). "
-            "We left them empty instead of guessing, so totals only use what you recorded."
-        )
-    elif missing_raw == 0:
-        lines.append("No empty cells were found — the file is complete.")
-    raw_rows = dataset.get("raw_rows")
-    cleaned_rows = dataset.get("cleaned_rows")
-    if raw_rows is not None and cleaned_rows is not None and cleaned_rows != raw_rows:
-        diff = raw_rows - cleaned_rows
-        if diff > 0:
-            lines.append(
-                f"After cleanup, <strong>{humanize_number(cleaned_rows)}</strong> records remain for analysis "
-                f"(the other {humanize_number(diff)} were repeated copies of the same receipt or order)."
-            )
-        else:
-            lines.append(
-                f"Analysis-ready data has <strong>{humanize_number(cleaned_rows)}</strong> records "
-                "(extra columns such as calculated metrics are added by the pipeline)."
-            )
-    return lines
+def _font_css(text: str) -> Markup:
+    """The report's typeface, embedded so the file looks the same everywhere. Nepali and Hindi letters
+    are only added when the report uses them, because they make the file larger."""
+    faces = [("Anek Latin", "anek-latin", weight) for weight in (400, 600, 700)]
+    if re.search("[\u0900-\u097f]", text):
+        faces += [("Anek Devanagari", "anek-devanagari", weight) for weight in (400, 600)]
+    rules = []
+    for family, name, weight in faces:
+        data = base64.b64encode((FONTS_DIR / f"{name}-{weight}.woff2").read_bytes()).decode("ascii")
+        rules.append(f'@font-face {{ font-family: "{family}"; font-weight: {weight}; '
+                     f'src: url(data:font/woff2;base64,{data}) format("woff2"); }}')
+    return Markup("\n".join(rules))
 
 
-def _narrative_provenance(narrative: dict) -> dict:
-    """Reader-facing summary of HOW the prose in this report was produced.
+def _long_day(text: str) -> str:
+    day = date.fromisoformat(text)
+    return f"{day.day} {day:%B %Y}"
 
-    The report is always a hybrid: every number, table and chart read-out
-    ("What it shows" / "Why it looks this way") is computed deterministically
-    from the dataset. This only describes the *narrative* layer — executive
-    summary, key findings, recommendations, and the optional per-chart captions —
-    which is either drafted by an LLM (and then grounded against the computed
-    facts) or, when no model is reachable, assembled from fixed templates.
-    """
-    narrative = narrative or {}
-    source = narrative.get("source") or "fallback"
-    raw_reason = str(narrative.get("fallback_reason") or "").strip()
-    # Provider failures arrive as a full exception dump (nested JSON, both
-    # providers' errors). Keep just the human-readable head so the report stays
-    # legible: everything up to the first embedded JSON / dict, capped.
-    short_reason = re.split(r"\s*[-–—]\s*\{|\s*\{['\"]|\n", raw_reason, maxsplit=1)[0].strip()
-    if len(short_reason) > 200:
-        short_reason = short_reason[:197].rstrip() + "…"
-    grounding = narrative.get("claims_grounding") or {}
-    captions = narrative.get("chart_captions") or {}
-    engines = {
-        "openai": f"OpenAI · {OPENAI_MODEL}",
-        "fallback": "deterministic templates (no LLM)",
-    }
-    is_llm = source == "openai"
-    engine = engines.get(source, source)
-    return {
-        "source": source,
-        "is_llm": is_llm,
-        "label": "AI-assisted narrative" if is_llm else "Rule-based narrative",
-        "engine": engine,
-        "fallback_reason": short_reason or None,
-        "llm_chart_captions": len(captions),
-        "claims_checked": grounding.get("claims_checked") or 0,
-        "claims_grounded": grounding.get("claims_grounded") or 0,
-        "claims_flagged": bool(grounding.get("claims_flagged")),
-        "detail": (
-            f"The executive summary, key findings and recommendations were drafted by "
-            f"{engine} from the pipeline's computed facts, then checked back against "
-            f"those facts. Every figure, table and chart read-out in this report is "
-            f"computed deterministically, not written by the model."
-            if is_llm else
-            "No language model was reachable, so the executive summary, key findings "
-            "and recommendations were assembled from fixed templates over the "
-            "pipeline's computed facts. Every figure, table and chart read-out is "
-            "computed deterministically."
-        ),
-    }
+
+def _key_figures(sales: dict) -> list[dict]:
+    """The small table beside the total: what a shop owner compares from one report to the next."""
+    unit = {"daily": "day", "weekly": "week", "monthly": "month"}[sales["frequency"]]
+    figures = [{"label": "Number of sales", "value": f"{sales['sale_count']:,}"}]
+    if sales["average_sale"] is not None:
+        figures.append({"label": "Average sale", "value": f"{sales['average_sale']:,.2f}"})
+    if len(sales["by_day"]) > 1:
+        figures.append({"label": f"Average {unit}", "value": f"{sales['average_day']:,.2f}"})
+        figures.append({"label": f"Best {unit}", "value": f"{sales['best_day']['total']:,.2f}",
+                        "note": _long_day(sales["best_day"]["date"])})
+    if sales["best_weekday"]:
+        figures.append({"label": "Strongest weekday", "value": sales["best_weekday"]["name"],
+                        "note": f"{sales['best_weekday']['average']:,.2f} on average"})
+    change = sales["comparison"]
+    if change:
+        percent = change["change_pct"]
+        moved = f"{'Up' if percent > 0 else 'Down'} {abs(percent)}%" if percent else "No change"
+        figures.append({"label": change["current_label"][:1].upper() + change["current_label"][1:], "value": moved,
+                        "note": f"{change['current']:,.2f}, against {change['previous']:,.2f} in {change['previous_label']}"})
+    return figures
+
+
+def _checks(facts: dict, narrative: dict) -> list[dict]:
+    """What was checked before this report was allowed out, in plain words."""
+    quality, detail = facts.get("data_quality") or {}, facts.get("data_quality_detail") or {}
+    validation, grounding = facts.get("validation") or {}, narrative.get("claims_grounding") or {}
+    rows = [{"check": "Totals added up again from your file", "result": facts["source_totals"]["label"]}] if facts.get("source_totals") else []
+    raw_rows = (facts.get("dataset") or {}).get("raw_rows")
+    if raw_rows is not None:
+        rows.append({"check": "Lines read from your file", "result": f"{raw_rows:,}"})
+    if quality.get("duplicates_removed") is not None:
+        rows.append({"check": "Repeated copies of a line removed", "result": f"{quality['duplicates_removed']:,}"})
+    if detail:
+        empty = sum(row.get("missing_count") or 0 for row in detail.get("missing_values") or [])
+        rows.append({"check": "Empty cells, left empty and never guessed", "result": f"{empty:,}"})
+    if quality.get("overall_quality_score") is not None:
+        rows.append({"check": "How complete and tidy the file is", "result": f"{round(quality['overall_quality_score'])} out of 100"})
+    if validation.get("overall_validation_score") is not None:
+        rows.append({"check": "Checks on the calculations", "result": f"{round(validation['overall_validation_score'])} out of 100"})
+    if grounding.get("claims_checked"):
+        rows.append({"check": "Numbers in the written text that match the figures",
+                     "result": f"{grounding['claims_grounded']} of {grounding['claims_checked']}"})
+    return rows
+
+
+def _wording_note(narrative: dict) -> str:
+    if narrative.get("source") == "openai":
+        return (f"All figures were calculated by ordinary code. The summary and advice were written by an AI model "
+                f"({OPENAI_MODEL}) from those figures, and the numbers it used were checked against them.")
+    return ("All figures were calculated by ordinary code. The AI model was not available, so the summary and advice "
+            "use standard sentences filled in with those figures.")
+
+
+# A shop report keeps to the shop's figures, so findings about columns stay out of it.
+_STATISTICS_TALK = re.compile(r"correlat|statistical|anomal|outlier|\br\s*=|\bp\s*=|r²|variance|skew|pipeline", re.IGNORECASE)
 
 
 def _render_html(insight_facts, narrative, chart_paths, state):
-    """Render the report. Signature kept compatible with existing tests:
-    legacy `chart_paths` PNGs are still embedded as base64 images."""
-    env = Environment(loader=FileSystemLoader(TEMPLATE_DIR), autoescape=True)
-    env.filters.update({
-        "humnum": humanize_number,
-        "humpct": humanize_pct,
-        "humcur": lambda v, symbol="": humanize_currency(v, symbol),
-        "humratio": humanize_ratio,
-        "titleize": titleize,
-        "abbr_glossary": _glossary_abbr,
-    })
-
-    # Legacy PNG paths -> image entries. This is ONLY a backwards-compat path for
-    # tests/CLI runs where state["chart_specs"] was never populated. In the live
-    # pipeline, agent_4 already wraps every kept legacy candidate into chart_specs
-    # (chart_spec.wrap_legacy_candidate) and caps/dedupes them via finalize_specs —
-    # chart_paths is the pre-cap, pre-dedup candidate list, so replaying it here
-    # whenever chart_specs exists just re-adds charts the cap/dedup intentionally
-    # dropped, all mis-filed into "what_matters" with a crude filename-derived
-    # title. Skip entirely once the unified gallery has anything to show.
-    legacy_entries = []
+    """Render the report as one self-contained page that also prints as the PDF."""
+    sales = insight_facts.get("sales")
+    entries = _build_chart_view_models(state, narrative)
     if not state.get("chart_specs"):
-        for p in (chart_paths or []):
-            path = Path(p)
-            if not path.exists():
-                continue
-            data_uri = _embed_png(path)
-            if not data_uri:
-                continue
-            legacy_entries.append({
-                "id": f"legacy_{path.stem}",
-                "title": path.stem.replace("_", " ").title(),
-                "subtitle": "", "why_it_matters": "", "plain_summary": "",
-                "descriptive": "", "diagnostic": "",
-                "llm_caption": "", "alt_text": path.stem.replace("_", " "),
-                "section": "what_matters",
-                "render": "image", "annotations": [],
-                "option_json": "", "img_b64": data_uri,
-            })
+        # Runs that only kept image paths (tests, older command-line runs).
+        for path in map(Path, chart_paths or []):
+            image = _embed_png(path) if path.exists() else None
+            if image:
+                title = path.stem.replace("_", " ")
+                entries.append({"id": path.stem, "title": title.capitalize(), "alt_text": title,
+                                "section": "what_matters", "img_b64": image})
 
-    # Non-JSON-native values (pd.Timestamp, numpy scalars, etc.) can end up in
-    # facts/example_rows; fall back to str() instead of letting |tojson raise.
-    env.policies["json.dumps_kwargs"] = {"default": str}
+    said = "\n".join([*(describe_sales(sales) if sales else []), narrative.get("executive_summary") or ""])
+    findings = []
+    for line in [*(narrative.get("key_findings") or []), *(narrative.get("plain_language_insights") or [])]:
+        if line and line not in said and not (sales and _STATISTICS_TALK.search(line)):
+            findings.append(line)
+            said += "\n" + line
+    bottom_line = narrative.get("bottom_line")
 
-    entries = _build_chart_view_models(state, narrative) + legacy_entries
-    echarts_lib = ""
-    if ECHARTS_LIB_PATH.exists():
-        echarts_lib = ECHARTS_LIB_PATH.read_text(encoding="utf-8", errors="replace")
+    source_totals = insight_facts.get("source_totals") or {}
+    checked = (state.get("validation_report") or {}).get("sales_total") or {}
+    sales_check = None
+    if sales and checked.get("source_total") is not None:
+        sales_check = {"column": sales["amount_from"], "source": checked["source_total"], "report": checked["final_total"],
+                       "match": checked["status"] == "match" and source_totals.get("status") != "mismatch"}
 
+    # Prefer the name the person uploaded: csv_path is the server's own "<job_id>.csv".
+    dataset_name = state.get("original_filename") or Path(state.get("csv_path", "dataset")).name
+    context = {
+        "facts": insight_facts,
+        "narrative": narrative,
+        "title": "Sales report" if sales else "Data report",
+        "dataset_name": dataset_name,
+        "dataset_label": re.sub(r'["\\<>\n\r]', "", dataset_name),  # goes inside a CSS string
+        "generated_at": _long_day(datetime.now(timezone.utc).date().isoformat()),
+        "kpis": _kpi_cards(insight_facts),
+        "findings": findings,
+        "bottom_line": bottom_line if bottom_line and bottom_line not in (narrative.get("executive_summary") or "") else None,
+        "chart_sections": _group_by_section(entries),
+        "sales_check": sales_check if sales_check and source_totals else None,
+        # For a shop, the headline total is what matters; list other columns only when they need explaining.
+        "column_totals": [row for row in source_totals.get("columns") or [] if not sales or row["note"] != "Same"],
+        "checks": _checks(insight_facts, narrative),
+        "cautions": [*(sales["notes"] if sales else []), *(source_totals.get("date_notes") or [])],
+        "wording_note": _wording_note(narrative),
+        # A shop report keeps to the shop's figures; other files get the statistics tables too.
+        "show_workings": not sales,
+    }
+    if sales:
+        first, last = sales["first_day"], sales["last_day"]
+        context |= {
+            "period": _long_day(first) if first == last else f"{_long_day(first)} to {_long_day(last)}",
+            "key_figures": _key_figures(sales),
+            "day_chart": day_chart(sales),
+            "periods": period_rows(sales),
+            "items": with_rest(sales["items"], sales["total"], "Everything else"),
+            "payments": with_rest(sales["payments"], sales["total"], "Not recorded"),
+            "groups": [{**g, "rows": with_rest(g["rows"], sales["total"], "Not recorded")} for g in sales["groups"]],
+            "weekdays": [{"name": w["name"], "total": w["average"]} for w in sales["weekdays"]],
+        }
+    env = Environment(loader=FileSystemLoader(TEMPLATE_DIR), autoescape=True)
     template = env.get_template(TEMPLATE_NAME)
-    quality = (insight_facts.get("data_quality") or {}).get("overall_quality_score")
-    return template.render(
-        facts=insight_facts,
-        narrative=narrative,
-        story=narrative.get("story") or {},
-        glossary=narrative.get("glossary_terms") or {},
-        kpis=_kpi_cards(insight_facts),
-        sales_lines=describe_sales(insight_facts["sales"]) if insight_facts.get("sales") else [],
-        dataset_intro=_dataset_intro(insight_facts),
-        quality_verdict=_quality_verdict(quality),
-        chart_sections=_group_by_section(entries),
-        narrative_provenance=_narrative_provenance(narrative),
-        has_interactive=bool(echarts_lib),
-        echarts_lib=echarts_lib,
-        generated_at=datetime.now(timezone.utc).strftime("%d %b %Y, %H:%M UTC"),
-        # Prefer the name the user actually uploaded — csv_path is the server-side
-        # "<job_id>.csv" storage path once a job is created (see analysis.py), so
-        # deriving the display name from it shows a UUID-looking filename instead.
-        dataset_name=state.get("original_filename") or Path(state.get("csv_path", "dataset")).name,
-    )
-
-
-def _glossary_abbr(text, glossary):
-    """Wrap known technical terms in <abbr> tooltips (Jinja filter).
-
-    Escapes everything itself and returns Markup, so templates use it as
-    `{{ text | abbr_glossary(glossary) }}` even under autoescape — no unsafe
-    raw-HTML passthrough of LLM-generated prose.
-    """
-    from markupsafe import Markup, escape
-    if not isinstance(text, str) or not text or not glossary:
-        return text
-    result = escape(text)
-    for term, explanation in glossary.items():
-        pattern = re.compile(re.escape(str(term)), re.IGNORECASE)
-        match = pattern.search(str(result))
-        if not match:
-            continue
-        matched = str(escape(match.group(0)))
-        tooltip = str(escape(explanation))
-        abbr = Markup(f'<abbr class="glossary" title="{tooltip}">{matched}</abbr>')
-        result = Markup(pattern.sub(lambda _m: str(abbr), str(result), count=1))
-    return result
+    text = json.dumps([insight_facts, narrative, dataset_name], default=str, ensure_ascii=False)
+    return template.render(**context, font_css=_font_css(text))
 
 
 def _write_report(html_string, reports_dir, errors, run_id: str | None = None):

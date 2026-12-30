@@ -84,8 +84,7 @@ def _category_distributions(df, schema_blueprint):
         # long category names instead.
         n_bars = len(chart_counts)
         fig, ax = plt.subplots(figsize=(min(max(6, n_bars * 0.7), 13), 4))
-        bar_colors = [COLORS["bars"][i % len(COLORS["bars"])] for i in range(n_bars)]
-        bars = ax.bar(x_labels, chart_counts.values, color=bar_colors, alpha=0.88)
+        bars = ax.bar(x_labels, chart_counts.values, color=COLORS["primary"], alpha=0.88)
         # On-bar % labels only when there are few enough bars to space them out;
         # past that they collide into each other (mirrors the interactive charts,
         # which label only <=8 bars). Skip sub-1% slivers so a long tail of

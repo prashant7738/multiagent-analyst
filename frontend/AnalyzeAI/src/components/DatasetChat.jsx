@@ -230,11 +230,11 @@ export default function DatasetChat({ jobId }) {
           onClick={() => setOpen(true)}
           disabled={ragFailed}
           className={cn(
-            "pressable fixed bottom-6 right-6 z-50 inline-flex h-12 items-center gap-2 rounded-full",
+            "pressable fixed bottom-6 right-6 z-50 inline-flex h-12 items-center gap-2 rounded-control",
             "shadow-lg transition-colors",
             ragFailed
               ? "bg-danger text-white hover:bg-danger/90 cursor-not-allowed opacity-60"
-              : "bg-accent px-5 text-sm font-medium text-white hover:bg-accent-hover"
+              : "bg-accent px-5 text-base font-semibold text-white hover:bg-accent-hover"
           )}
           aria-haspopup="dialog"
           aria-expanded={open}
@@ -244,7 +244,7 @@ export default function DatasetChat({ jobId }) {
             <MessageCircleQuestion size={17} strokeWidth={1.75} aria-hidden="true" />
             {ragBuilding && (
               <span
-                className="absolute -right-1.5 -top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-accent animate-pulse"
+                className="absolute -right-1.5 -top-1.5 h-2.5 w-2.5 rounded-full border-2 border-accent bg-white"
                 aria-hidden="true"
               />
             )}
@@ -278,9 +278,9 @@ export default function DatasetChat({ jobId }) {
               exit={{ transform: "translateX(100%)" }}
               transition={{ duration: 0.28, ease: [0.32, 0.72, 0, 1] }}
             >
-              <header className="flex items-center justify-between gap-4 border-b border-line bg-raised px-6 py-4 flex-shrink-0">
+              <header className="flex items-center justify-between gap-4 border-b-[1.5px] border-rule bg-surface px-5 py-4 flex-shrink-0">
                 <div>
-                  <h2 className="font-heading text-base font-semibold text-ink">Ask about this file</h2>
+                  <h2 className="text-xl font-bold">Ask about this file</h2>
                   <p className="mt-0.5 text-xs leading-relaxed text-ink-muted">
                     {ragReady && "Answers come from this file"}
                     {ragBuilding && "Getting your file ready for questions"}
@@ -293,7 +293,7 @@ export default function DatasetChat({ jobId }) {
                       onClick={() => setConfirmClear(true)}
                       type="button"
                       disabled={clearing || loading}
-                      className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-surface hover:bg-line text-ink-secondary hover:text-ink transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="inline-flex items-center justify-center w-10 h-10 rounded-control hover:bg-raised text-ink-secondary hover:text-ink transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       title="Clear conversation (keeps the dataset indexed)"
                       aria-label="Clear conversation"
                     >
@@ -303,7 +303,7 @@ export default function DatasetChat({ jobId }) {
                   <button
                     onClick={closePanel}
                     type="button"
-                    className="inline-flex items-center justify-center w-10 h-10 rounded-lg bg-surface hover:bg-line text-ink-secondary hover:text-ink transition-colors"
+                    className="inline-flex items-center justify-center w-10 h-10 rounded-control hover:bg-raised text-ink-secondary hover:text-ink transition-colors"
                     title="Close (Esc)"
                     aria-label="Close chat"
                   >
@@ -314,25 +314,25 @@ export default function DatasetChat({ jobId }) {
 
               <div ref={scrollRef} className="flex-1 space-y-3 overflow-y-auto px-5 py-4">
                 {ragFailed && (
-                  <div className="rounded-lg border border-danger/30 bg-danger/10 p-4">
+                  <div className="border border-danger bg-danger-subtle p-4">
                     <p className="text-xs text-danger font-medium">Your file could not be prepared for questions</p>
                     <p className="text-xs text-ink-secondary mt-1">{rag?.error || "Unable to build search index"}</p>
                   </div>
                 )}
                 {ragBuilding && (
-                  <div className="rounded-lg border border-accent/30 bg-accent/10 p-4">
+                  <div className="torn bg-copy p-4">
                     <p className="text-xs text-accent-ink font-medium">Getting your file ready</p>
                     <p className="text-xs text-ink-secondary mt-1">You can ask questions as soon as this finishes</p>
                   </div>
                 )}
                 {historyLoaded && messages.length === 0 && ragReady && (
                   <div className="flex flex-col gap-2">
-                    <p className="text-sm text-ink-faint">Try one of these to start:</p>
+                    <p className="text-sm text-ink-muted">Try one of these</p>
                     {SUGGESTED_QUESTIONS.map((q) => (
                       <button
                         key={q}
                         onClick={() => send(q)}
-                        className="rounded-control border border-line bg-surface px-3 py-2 text-left text-xs text-ink-secondary transition-colors hover:border-accent hover:text-ink"
+                        className="rounded-control border border-line bg-surface px-4 py-3 text-left text-base text-ink-secondary transition-colors hover:border-accent hover:text-ink"
                       >
                         {q}
                       </button>
@@ -344,7 +344,7 @@ export default function DatasetChat({ jobId }) {
                   <div key={index} className={cn("flex", message.role === "user" ? "justify-end" : "justify-start")}>
                     <div
                       className={cn(
-                        "max-w-[85%] whitespace-pre-wrap rounded-panel px-4 py-3 text-sm leading-relaxed",
+                        "max-w-[85%] whitespace-pre-wrap rounded-control px-4 py-3 text-base",
                         message.role === "user"
                           ? "bg-accent text-white"
                           : "border border-line bg-surface text-ink-secondary"
@@ -373,7 +373,7 @@ export default function DatasetChat({ jobId }) {
 
                 {loading && (
                   <div className="flex justify-start">
-                    <div className="rounded-panel border border-line bg-surface px-4 py-3 text-sm text-ink-faint">
+                    <div className="rounded-control border border-line bg-surface px-4 py-3 text-ink-muted">
                       Working out an answer…
                     </div>
                   </div>
@@ -408,7 +408,7 @@ export default function DatasetChat({ jobId }) {
                     <p className="flex items-center gap-2 text-success">
                       <CheckCircle2 size={13} className="shrink-0" />
                       Ready
-                      {ragIndexedRows > 0 && ` · ${ragIndexedRows.toLocaleString("en-US")} rows read`}
+                      {ragIndexedRows > 0 && `, ${ragIndexedRows.toLocaleString("en-US")} rows read`}
                     </p>
                   )}
                   {ragFailed && (
@@ -442,7 +442,7 @@ export default function DatasetChat({ jobId }) {
                       : "Ask about this file"
                   }
                   aria-label="Your question"
-                  className="max-h-32 min-h-[42px] flex-1 resize-none rounded-control border border-line bg-raised px-3 py-2.5 text-sm text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-accent disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="max-h-32 min-h-[42px] flex-1 resize-none rounded-control border border-line-strong bg-surface px-3 py-2 text-base text-ink outline-none transition-colors placeholder:text-ink-faint focus:border-accent disabled:opacity-50 disabled:cursor-not-allowed"
                 />
                 <button
                   onClick={() => send()}

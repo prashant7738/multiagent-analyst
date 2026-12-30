@@ -1,6 +1,7 @@
 """Agent 4: runs the analyses in agents/analysis and picks the charts worth showing."""
 import os
 from collections.abc import Callable
+from pathlib import Path
 
 from agents.agent_1 import GraphState
 from agents.analysis.business import analyze_business
@@ -32,6 +33,7 @@ from agents.analysis.quality import (
     _filter_broken_validation_rules,
 )
 from agents.analysis.rankings import _profit_breakdown_by_dimension, _top_bottom_rankings
+from agents.analysis.sales import adds_to_sales
 from agents.analysis.trends import _growth_rates, _regression_trends, _seasonality
 from agents.chart_planner import build_chart_specs as _build_planner_specs
 from agents.chart_spec import finalize_specs, validate_spec, wrap_legacy_candidate
@@ -76,6 +78,14 @@ def _no_anomalies() -> dict:
         "business_impact_total": 0.0,
         "rule_manifest": rule_manifest(),
     }
+
+
+def _only_useful_with_sales(candidates: list[dict]) -> list[dict]:
+    """Drop charts about columns (and their files) once there are real sales charts to show."""
+    for candidate in candidates:
+        if not adds_to_sales(candidate["family"]):
+            Path(candidate["path"]).unlink(missing_ok=True)
+    return [candidate for candidate in candidates if adds_to_sales(candidate["family"])]
 
 
 def agent4_analysis(state: GraphState) -> GraphState:
@@ -193,6 +203,8 @@ def _agent4_analysis_inner(state: GraphState, errors: list, schema_blueprint, df
     # of wildly uneven value (e.g. a near-uniform category bar chart next to a
     # strong correlation heatmap), which buries the genuinely useful ones and
     # makes every report look the same regardless of what the data says.
+    if sales:
+        all_chart_candidates = _only_useful_with_sales(all_chart_candidates)
     ranked = sorted(all_chart_candidates, key=lambda c: c["score"], reverse=True)
     kept = ranked[:MAX_CHARTS_PER_REPORT]
     kept_paths = {c["path"] for c in kept}
@@ -216,6 +228,9 @@ def _agent4_analysis_inner(state: GraphState, errors: list, schema_blueprint, df
     except Exception as exc:  # noqa: BLE001 — report still renders via legacy charts
         planner_specs = []
         errors.append(f"Agent4: chart planner failed, falling back to legacy charts: {exc}")
+
+    if sales:
+        planner_specs = [spec for spec in planner_specs if adds_to_sales(spec["family"])]
 
     legacy_specs = []
     for candidate in all_chart_candidates:

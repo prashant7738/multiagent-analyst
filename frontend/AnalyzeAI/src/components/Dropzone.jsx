@@ -69,7 +69,7 @@ export default function Dropzone({ file, onFile, onClear }) {
         }}
         onDragLeave={() => setDragging(false)}
         className={cn(
-          "flex w-full cursor-pointer flex-col items-center gap-4 rounded-panel border-2 border-dashed p-10 text-center",
+          "flex w-full cursor-pointer flex-col items-center gap-4 border-2 border-dashed px-6 py-14 text-center",
           "transition-colors duration-150",
           dragging
             ? "border-accent bg-accent-subtle"
@@ -96,29 +96,30 @@ export default function Dropzone({ file, onFile, onClear }) {
           <>
             <FileText size={32} strokeWidth={1.75} className="text-success" aria-hidden="true" />
             <div>
-              <p className="font-medium text-ink">{file.name}</p>
+              <p className="text-xl font-bold [overflow-wrap:anywhere]">{file.name}</p>
               <p id={statusId} aria-live="polite" className="tnum mt-1 text-sm text-ink-muted">
-                {fileSize(file.size)}, ready to analyze
+                {fileSize(file.size)}, ready to read
               </p>
             </div>
             <button
+              type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onClear();
               }}
-              className="inline-flex items-center gap-1 rounded-control px-3 py-1.5 text-sm text-ink-muted transition-colors hover:text-danger"
+              className="inline-flex items-center gap-1 rounded-control px-3 py-2 text-ink-secondary transition-colors hover:text-danger"
             >
-              <X size={12} aria-hidden="true" /> Remove
+              <X size={16} aria-hidden="true" /> Remove
             </button>
           </>
         ) : (
           <>
             <FileUp size={32} strokeWidth={1.75} className="text-ink-muted" aria-hidden="true" />
             <div>
-              <p className="font-medium text-ink">Drop your CSV here</p>
-              <p className="mt-1 text-sm text-ink-muted">or choose a file from your device</p>
+              <p className="text-2xl font-bold">Drop your sales file here</p>
+              <p className="mt-1 text-lg text-ink-muted">or choose a file from your device</p>
             </div>
-            <p id={statusId} aria-live="polite" className="text-xs text-ink-muted">
+            <p id={statusId} aria-live="polite" className="text-ink-muted">
               CSV files up to {MAX_UPLOAD_MB} MB
             </p>
           </>

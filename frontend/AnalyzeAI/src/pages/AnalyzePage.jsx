@@ -14,33 +14,33 @@ import { analyzeCsv, subscribeToJobStream, fetchJob, fetchJobResult, cancelJob }
 const AGENTS = [
   {
     id: 1,
-    name: "Structural profiler",
-    plain: "Reads the file and counts rows, columns, blanks and repeated lines.",
+    name: "Read your file",
+    plain: "Counts rows, columns, blanks and repeated lines.",
   },
   {
     id: 2,
-    name: "Semantic tagging",
-    plain: "Decides what each column means, such as an amount, a date or a product name.",
+    name: "Work out the columns",
+    plain: "Finds the date, the amount, the item and the payment type.",
   },
   {
     id: 3,
-    name: "Preprocessing",
-    plain: "Reads amounts and dates, tidies labels, and flags gaps without changing your numbers.",
+    name: "Tidy dates and amounts",
+    plain: "Marks gaps and tidies labels. Your numbers are not changed.",
   },
   {
     id: 4,
-    name: "Statistics & visualization",
+    name: "Add up the sales",
     plain: "Works out totals, best sellers and trends, and draws the charts.",
   },
   {
     id: 5,
-    name: "Quality guardrail",
-    plain: "Cross-checks every number against the source before anything ships.",
+    name: "Add them up again",
+    plain: "Totals the sales a second time from your original file and compares.",
   },
   {
     id: 6,
-    name: "Report assembly",
-    plain: "Writes the narrative from verified facts and compiles your report.",
+    name: "Write the report",
+    plain: "Writes the summary from the checked figures and makes the PDF.",
   },
 ];
 
@@ -259,7 +259,7 @@ export default function AnalyzePage() {
       return;
     }
     if (name === "report_generated") {
-      markAgent(6, { summary: "Report generated" });
+      markAgent(6, { summary: "Report ready" });
       return;
     }
     if (name === "pipeline_failed") {
@@ -337,7 +337,6 @@ export default function AnalyzePage() {
   };
 
   const doneCount = agentStates.filter((a) => a.status === DONE).length;
-  const progressPct = (doneCount / AGENTS.length) * 100;
   const analysisReady = Boolean(jobId && agentStates.some((agent) => agent.id === 6 && agent.status === DONE));
   const openAnalysis = () => {
     if (jobId) navigate(`/analyze/${jobId}`);
@@ -347,15 +346,15 @@ export default function AnalyzePage() {
   if (phase === "upload" && !routeJobId && !historyLoading) {
     return (
       <AppLayout size="content">
-        <h1 className="text-3xl font-bold">New analysis</h1>
-        <p className="mt-2 text-ink-secondary">
+        <h1 className="text-4xl font-bold">New report</h1>
+        <p className="mt-2 text-lg text-ink-secondary">
           Upload your sales as a CSV file with a date and an amount on each line.
         </p>
         <div className="mt-8 flex flex-col gap-4">
           <Dropzone file={file} onFile={setFile} onClear={() => setFile(null)} />
           <RunSettings config={runConfig} onChange={setRunConfig} />
           <Button size="lg" onClick={runPipeline} disabled={!file} className="mt-2">
-            {file ? "Analyze this file" : "Choose a file to start"}
+            {file ? "Make the report" : "Choose a file to start"}
           </Button>
         </div>
       </AppLayout>
@@ -368,20 +367,14 @@ export default function AnalyzePage() {
   if (phase === "running") {
     return (
       <AppLayout size="content">
-        <h1 className="text-3xl font-bold [overflow-wrap:anywhere]">Analyzing {fileName}</h1>
-        <p className="mt-2 text-ink-secondary">This usually takes 30 to 90 seconds.</p>
+        <h1 className="text-4xl font-bold [overflow-wrap:anywhere]">Reading {fileName}</h1>
+        <p className="mt-2 text-lg text-ink-secondary">This usually takes 30 to 90 seconds.</p>
 
         <div
           role="progressbar" aria-label="Steps complete" aria-valuemin={0} aria-valuemax={AGENTS.length} aria-valuenow={doneCount}
-          className="mt-8 h-1.5 overflow-hidden rounded-full bg-raised"
-        >
-          <div className="h-full bg-accent transition-[width] duration-500 ease-out-quart" style={{ width: `${progressPct}%` }} />
-        </div>
-        <p className="tnum mt-2 text-sm text-ink-muted">
-          {doneCount} of {AGENTS.length} steps complete, {elapsedTotal}s so far
-        </p>
-
-        <div className="mt-6">
+          className="sr-only"
+         />
+        <div className="mt-8">
           <PipelineTimeline agents={agentStates} elapsedTotal={elapsedTotal} />
         </div>
 
@@ -390,7 +383,7 @@ export default function AnalyzePage() {
             <Button size="lg" onClick={openAnalysis}><FileBarChart2 size={18} aria-hidden="true" /> View results</Button>
           ) : (
             <Button variant="secondary" onClick={handleCancel} disabled={cancelling}>
-              <Ban size={16} aria-hidden="true" /> {cancelling ? "Cancelling…" : "Cancel analysis"}
+              <Ban size={16} aria-hidden="true" /> {cancelling ? "Cancelling…" : "Cancel"}
             </Button>
           )}
           {cancelling && <p role="status" className="mt-2 text-sm text-ink-muted">Stopping after the current step finishes.</p>}
@@ -407,13 +400,13 @@ export default function AnalyzePage() {
     return (
       <AppLayout size="content">
         <Icon size={28} aria-hidden="true" className={failed ? "text-danger" : "text-ink-muted"} />
-        <h1 className="mt-4 text-3xl font-bold">{failed ? "The analysis did not finish" : "Analysis cancelled"}</h1>
+        <h1 className="mt-4 text-4xl font-bold">{failed ? "This report could not be made" : "Report cancelled"}</h1>
         <p role={failed ? "alert" : undefined} className="mt-2 text-ink-secondary [overflow-wrap:anywhere]">
           {failed
             ? String(errorMessage).replace(/^Agent\s?\d:\s*/, "")
             : `You stopped this run${fileName ? ` of ${fileName}` : ""}, so no report was made.`}
         </p>
-        <Button onClick={reset} className="mt-6"><RotateCcw size={16} aria-hidden="true" /> Start a new analysis</Button>
+        <Button onClick={reset} className="mt-6"><RotateCcw size={16} aria-hidden="true" /> Try another file</Button>
       </AppLayout>
     );
   }
@@ -426,10 +419,10 @@ export default function AnalyzePage() {
           type="button" onClick={reset}
           className="inline-flex items-center gap-2 text-sm font-medium text-accent-ink underline-offset-4 hover:underline"
         >
-          <ArrowLeft size={16} aria-hidden="true" /> New analysis
+          <ArrowLeft size={16} aria-hidden="true" /> New report
         </button>
         <div className="mb-8 mt-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
-          <h1 className="min-w-0 text-3xl font-bold [overflow-wrap:anywhere]">{fileName}</h1>
+          <h1 className="min-w-0 text-4xl font-bold [overflow-wrap:anywhere]">{fileName}</h1>
           {result.report?.available && <ReportDownload jobId={jobId} />}
         </div>
         <ReportDashboard reportData={result} />
@@ -440,7 +433,7 @@ export default function AnalyzePage() {
 
   return (
     <AppLayout>
-      <p role="status" className="py-12 text-center text-ink-secondary">Loading analysis…</p>
+      <p role="status" className="py-12 text-center text-ink-secondary">Opening your report…</p>
     </AppLayout>
   );
 }

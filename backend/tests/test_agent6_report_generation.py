@@ -140,12 +140,12 @@ class TestAgent6ReportGeneration(unittest.TestCase):
             result = agent_6.agent6_insight_report_generator(state)
 
         report_html = Path(result["report_path"]).with_suffix(".html").read_text(encoding="utf-8")
-        self.assertEqual(report_html.count("<h2>Data Quality Detail</h2>"), 1)
+        self.assertEqual(report_html.count("<h3>Data Quality Detail</h3>"), 1)
 
-    def test_print_styles_show_scroll_reveal_content(self):
+    def test_nothing_in_the_report_waits_for_a_script(self):
         template = (Path(agent_6.TEMPLATE_DIR) / agent_6.TEMPLATE_NAME).read_text(encoding="utf-8")
-        print_styles = template.split("@media print", 1)[1]
-        self.assertIn("[data-reveal] { opacity: 1; transform: none; transition: none; }", print_styles)
+        self.assertNotIn("<script", template)
+        self.assertNotIn("http", template)
 
     def test_report_renders_business_impact_without_structural_issues(self):
         state = _build_state()

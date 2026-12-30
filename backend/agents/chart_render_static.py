@@ -21,10 +21,8 @@ import numpy as np
 
 from agents.report_style import CHART_COLORS, PALETTE, humanize_number, safe_filename_component
 
-# Amber-tinted sequential map for heatmaps — matches the report's accent instead
-# of matplotlib's default blue, so the print/static twin agrees with the
-# interactive ECharts heatmap gradient (see echarts_options.py's visualMap).
-AMBER_CMAP = LinearSegmentedColormap.from_list("amber_seq", ["#fef3c7", "#d97706"])
+# One blue from light to dark for heatmaps, the same as echarts_options.py's visualMap.
+BLUE_CMAP = LinearSegmentedColormap.from_list("blue_seq", ["#e6eafb", "#3a52c4"])
 
 
 def render_spec_png(spec: dict, out_dir: str) -> str | None:
@@ -191,7 +189,7 @@ def _draw(spec: dict, out_path: str) -> None:
         }
         if all(bx_stats[k] is not None for k in ("med", "q1", "q3")):
             axb.bxp([bx_stats], vert=False, patch_artist=True, widths=0.7,
-                    boxprops={"facecolor": "#fde68a", "alpha": 0.9},
+                    boxprops={"facecolor": "#c9d1f3", "alpha": 0.9},
                     medianprops={"color": PALETTE["warning"], "linewidth": 2},
                     flierprops={"marker": "o", "markersize": 3,
                                 "markerfacecolor": PALETTE["accent"], "alpha": 0.4})
@@ -210,7 +208,7 @@ def _draw(spec: dict, out_path: str) -> None:
         if matrix.size == 0 or matrix.shape != (len(rows), len(cols)):
             raise ValueError("heatmap data missing")
         ax = fig.add_subplot(111)
-        image = ax.imshow(matrix, cmap=AMBER_CMAP, aspect="auto")
+        image = ax.imshow(matrix, cmap=BLUE_CMAP, aspect="auto")
         ax.set_xticks(range(len(cols)))
         ax.set_xticklabels([str(c)[:14] for c in cols], rotation=30, ha="right", fontsize=8)
         ax.set_yticks(range(len(rows)))

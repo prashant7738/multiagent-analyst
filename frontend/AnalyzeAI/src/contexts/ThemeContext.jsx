@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 
 const ThemeContext = createContext(null);
-const STORAGE_KEY = "analyzeai_theme";
+// The old "analyzeai_theme" key was written on every visit, so it does not show what anyone chose.
+const STORAGE_KEY = "analyzeai_theme_choice";
 
 function readInitialTheme() {
   try {
@@ -10,7 +11,7 @@ function readInitialTheme() {
   } catch {
     /* ignore */
   }
-  return "dark"; // dark is the product's default canvas
+  return "light";
 }
 
 export function ThemeProvider({ children }) {
@@ -20,14 +21,17 @@ export function ThemeProvider({ children }) {
     // Add 'dark' class for Tailwind dark: modifier to work
     document.documentElement.classList.toggle("dark", theme === "dark");
     document.documentElement.classList.toggle("theme-light", theme === "light");
+  }, [theme]);
+
+  const toggleTheme = () => {
+    const next = theme === "light" ? "dark" : "light";
+    setTheme(next);
     try {
-      localStorage.setItem(STORAGE_KEY, theme);
+      localStorage.setItem(STORAGE_KEY, next);
     } catch {
       /* ignore */
     }
-  }, [theme]);
-
-  const toggleTheme = () => setTheme((t) => (t === "light" ? "dark" : "light"));
+  };
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>

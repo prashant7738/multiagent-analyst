@@ -4,6 +4,7 @@ Uses only the cleaned table and column names. Returns None when the file does
 not look like sales, so other kinds of data never get sales wording.
 """
 
+import re
 from datetime import date
 
 import pandas as pd
@@ -47,6 +48,22 @@ _CANCELLED = {"cancelled", "canceled", "void", "voided", "failed", "refunded", "
 _MADE_BY_US = ("_parse_failed", "_range_failed", "_rate_failed", "_reconciliation_failed", "_was_missing")
 _WEEKDAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 _ITEMS_SHOWN = 10
+_NOT_A_GROUP = {
+    "customer", "client", "email", "phone", "mobile", "contact", "address", "notes", "note", "remarks", "currency",
+    "id", "code", "time", "date", "day", "month", "year", "unit", "reason",
+}
+_GROUPS_SHOWN, _GROUP_SIZE = 3, 12
+
+
+_CURRENCY = re.compile(
+    r"(?<![A-Za-z])(NPR|INR|USD|EUR|GBP|AUD|CAD|NZD|JPY|CNY|BDT|PKR|LKR|AED|SAR|QAR|SGD|MYR|CHF|SEK|NOK|DKK|ZAR|KES|NGN|Rs)(?![A-Za-z])"
+    r"|([\u20b9\u20ac\u00a3$])")
+
+
+def currency_of(columns: list[str]) -> str | None:
+    """The currency the shop wrote in the amount column's name, such as "Amt (NPR)"; never guessed."""
+    found = {match.group() for name in columns for match in _CURRENCY.finditer(str(name))}
+    return found.pop() if len(found) == 1 else None
 
 
 def _is_number(values: pd.Series) -> bool:
@@ -138,6 +155,13 @@ def _grouped(names: pd.Series, amounts: pd.Series) -> list[dict]:
     whole = float(amounts.sum())
     return [{"name": str(name), "total": round(float(total), 2),
              "share_pct": round(float(total) / whole * 100, 1) if whole > 0 else None} for name, total in totals.items()]
+
+
+def _group_columns(frame: pd.DataFrame, columns: list[str], used: tuple) -> list[str]:
+    """Other columns worth a "sales by ..." table, such as category, branch or staff."""
+    return [c for c in _text_columns(frame, columns)
+            if c not in used and not name_tokens(c) & _NOT_A_GROUP
+            and 2 <= frame[c].nunique() <= _GROUP_SIZE and frame[c].nunique() < frame[c].count() / 2][:_GROUPS_SHOWN]
 
 
 def _frequency(days: pd.Series) -> str:
@@ -239,6 +263,7 @@ def analyze_sales(cleaned: pd.DataFrame, schema_blueprint: dict) -> dict | None:
     return {
         "amount_from": {"product": " × ", "sum": " + "}.get(source["kind"], "").join(source["columns"]),
         "source": {**source, "once_per": receipt if once_per_receipt else None},
+        "currency": currency_of(source["columns"]),
         "date_column": date_column,
         "item_column": item_column,
         "total": round(float(amounts.sum()), 2),
@@ -258,6 +283,8 @@ def analyze_sales(cleaned: pd.DataFrame, schema_blueprint: dict) -> dict | None:
         "best_weekday": max(weekdays, key=lambda w: w["average"], default=None),
         "items": _grouped(frame[item_column], amounts)[:_ITEMS_SHOWN] if item_column else [],
         "payments": payments,
+        "groups": [{"column": column, "rows": _grouped(frame[column], amounts)}
+                   for column in _group_columns(frame, columns, (item_column, payment_column))],
         "comparison": _compare_periods(days),
         "notes": notes,
     }
@@ -335,4 +362,28 @@ def sales_charts(sales: dict) -> list[dict]:
             data={"labels": [w["name"] for w in sales["weekdays"]], "values": [w["average"] for w in sales["weekdays"]]},
             axis={"y_unit": "currency", "y_label": "Average sales"}, priority=999,
         ))
+    for key, title, why in (("items", "Sales by item", "Shows what brings in the money, so you know what to keep in stock."),
+                            ("payments", "Sales by payment type", "Shows how your customers pay.")):
+        rows = [row for row in sales[key] if row["total"] > 0]
+        if len(rows) > 1:
+            kind = {"items": "sales_by_item", "payments": "sales_by_payment"}[key]
+            specs.append(make_spec(
+                spec_id=kind, family=kind, chart_type="barh", title=title, why_it_matters=why,
+                descriptive=f"{rows[0]['name']} brought in the most, {rows[0]['total']:,.2f}.",
+                data={"labels": [r["name"] for r in rows], "values": [r["total"] for r in rows]},
+                axis={"y_unit": "currency", "y_label": "Sales"}, priority=998 - len(specs),
+            ))
     return specs
+
+
+# In a sales report these add something the sales figures above do not already say. The other
+# families describe columns (how often a value appears, averages per line), not the shop.
+_USEFUL_WITH_SALES = {
+    "profit_breakdown", "category_margin_trend",
+    "discount_return_rate", "rep_discount_margin", "segment_order_value", "region_shipping_cost",
+    "shipping_lead_time",
+}
+
+
+def adds_to_sales(family: str) -> bool:
+    return family in _USEFUL_WITH_SALES

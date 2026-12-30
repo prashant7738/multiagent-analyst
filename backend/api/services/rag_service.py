@@ -567,9 +567,6 @@ def _insert_documents(job_id: str, docs: list[dict[str, Any]], vectors: list[lis
             )
 
 
-_PERSIST_BATCH_MIN = 200  # docs embedded + inserted per pass (>= rag_embed_batch_size)
-
-
 def build_rag_index(job: "Job") -> dict[str, int]:
     """Rebuild the embedding index for ``job`` from scratch. Returns row sampling info.
 
@@ -628,7 +625,8 @@ def build_rag_index(job: "Job") -> dict[str, int]:
               f"({sampled_rows}/{total_rows} rows + {len(fact_docs)} facts)")
         _report("embedding", embedded=0, total=total_docs)
 
-        persist_batch = max(_PERSIST_BATCH_MIN, get_settings().rag_embed_batch_size)
+        # Enough documents per pass to keep every embedding request slot busy.
+        persist_batch = max(1, get_settings().rag_embed_batch_size) * _EMBED_CONCURRENCY
         embedded = 0
         for start in range(0, total_docs, persist_batch):
             part = all_docs[start:start + persist_batch]
